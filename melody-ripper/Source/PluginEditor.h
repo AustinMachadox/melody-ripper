@@ -31,8 +31,10 @@ public:
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
+    void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
+                           float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
 
-    juce::Colour accent { 0xff35c8ff }, panel { 0xff111a26 }, bg { 0xff090d14 };
+    juce::Colour accent { 0xff35c8ff }, accent2 { 0xff7a7bff }, panel { 0xff111a26 }, bg { 0xff090d14 };
 };
 
 // ---------------------------------------------------------------------------
@@ -57,8 +59,28 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// A fun spinning wheel: spins and slows down, then calls onFinished (used by "Generate melody")
+class SpinWheel : public juce::Component, private juce::Timer
+{
+public:
+    std::function<void()> onFinished;
+    void setColours (juce::Colour a, juce::Colour b) { c1 = a; c2 = b; repaint(); }
+    void spin();
+    bool isSpinning() const { return spinning; }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override { spin(); }
+
+private:
+    void timerCallback() override;
+    bool spinning = false;
+    float angle = 0.0f, startAngle = 0.0f, totalTurn = 0.0f;
+    juce::uint32 startMs = 0;
+    juce::Colour c1 { 0xff35c8ff }, c2 { 0xff7a7bff };
+};
+
+// ---------------------------------------------------------------------------
 // Piano roll with scrolling and zoom. Edits either the melody or the chord notes.
-class PianoRoll : public juce::Component, private juce::ScrollBar::Listener
+class PianoRoll : public juce::Component, private juce::ScrollBar::Listener, private juce::Timer
 {
 public:
     enum class Target { Melody, Chords };
@@ -68,6 +90,8 @@ public:
     void setColours (juce::Colour accentColour, juce::Colour bgColour);
     void refresh();
     void setPlayhead (bool isRunning, double beats);
+    std::function<void (int)> onBarRegen;   // melody roll only: re-roll one bar
+    std::function<juce::File()> makeFile;   // for the "drag MIDI out" chip in the toolbar
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -81,6 +105,13 @@ public:
 
 private:
     void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
+    void timerCallback() override;
+    juce::Rectangle<float> barButtonRect (int bar) const;
+    int barButtonAt (juce::Point<float> p) const;
+    int flashBar = -1, hoverBar = -1;
+    juce::Rectangle<int> dragChip;
+    bool chipDown = false, chipStarted = false;
+    float flashAlpha = 0.0f;
 
     std::vector<Note>& editNotes() { return target == Target::Melody ? snap.melody : snap.chords; }
     const std::vector<Note>& ghostNotes() const { return target == Target::Melody ? snap.chords : snap.melody; }
@@ -120,7 +151,7 @@ private:
     juce::TextButton hMinus { "-" }, hPlus { "+" }, vMinus { "-" }, vPlus { "+" }, fitBtn { "Fit" };
     juce::ScrollBar hBar { false }, vBar { true };
 
-    juce::Colour accent { 0xff35c8ff }, bg { 0xff090d14 };
+    juce::Colour accent { 0xff35c8ff }, accent2 { 0xff7a7bff }, bg { 0xff090d14 };
     bool playing = false;
     double playBeats = 0.0;
     int hoverIdx = -1;
@@ -198,9 +229,11 @@ private:
     juce::TextButton saveMelodyBtn { "Save melody .mid" }, saveChordsBtn { "Save chords .mid" };
 
     juce::ComboBox genreBox, keyBox, scaleBox, eraBox, sourceBox, outputBox, themeBox;
-    juce::ComboBox levelBox, pickBox, chordsBox, barsBox, mlibBox;
+    juce::ComboBox levelBox, pickBox, chordsBox, barsBox, mlibBox, complexBox, strumDirBox, timingBox, instrumentBox, soundBox;
+    juce::Slider volumeSl;
+    SpinWheel wheel;
     std::array<juce::ComboBox, 8> chordRoot, chordType;
-    juce::Slider densitySl, leapSl, gateSl, swingSl, lowOctSl, rangeSl;
+    juce::Slider densitySl, leapSl, gateSl, swingSl, lowOctSl, rangeSl, strumSl, humSl;
 
     PianoRoll rollMelody, rollChords;
     MidiDragHandle dragMelody, dragChords;
@@ -208,8 +241,8 @@ private:
     struct Caption { juce::Component* comp; juce::String text; bool centred; };
     std::vector<Caption> captions;
 
-    std::unique_ptr<ComboAttachment> genreAtt, keyAtt, scaleAtt, eraAtt, sourceAtt, outputAtt, themeAtt, levelAtt, chordsAtt, barsAtt;
-    std::unique_ptr<SliderAttachment> densityAtt, leapAtt, gateAtt, swingAtt, lowOctAtt, rangeAtt;
+    std::unique_ptr<ComboAttachment> genreAtt, keyAtt, scaleAtt, eraAtt, sourceAtt, outputAtt, themeAtt, levelAtt, chordsAtt, barsAtt, complexAtt, strumDirAtt, timingAtt, instrumentAtt, soundAtt;
+    std::unique_ptr<SliderAttachment> densityAtt, leapAtt, gateAtt, swingAtt, lowOctAtt, rangeAtt, strumAtt, humAtt, volumeAtt;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MelodyRipperEditor)
 };

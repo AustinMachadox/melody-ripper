@@ -39,6 +39,8 @@ public:
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    static juce::StringArray getInstrumentNames();
+    static juce::StringArray getSoundNames();
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -68,6 +70,8 @@ public:
     void applyGenrePreset (int genreIndex);
     void resetPicks (bool progression, bool melody);
     void setPick (bool melody, int value);
+    void regenerateBar (int bar);        // new variation for one bar only
+    void resetBarSalts();                // forget per-bar variations (used by the main Generate button)
     juce::File writeMidiFile (bool chords, const juce::File& folder);
     int getVersion() const { return version.load(); }
     int getScalePitchClassMask() const;
@@ -104,7 +108,9 @@ private:
     bool syncSongParams();
     std::array<int, 8> currentProgSig() const;
     std::array<int, 2> currentLayoutSig() const;
-    std::array<int, 9> currentMelSig() const;
+    std::array<int, 11> currentMelSig() const;
+    std::array<int, 3> currentChordSig() const;
+    void addVoicedChordLocked (const ChordSlot& cs, double t0, double len, int salt);
 
     // ---- chord input (audio thread) ----
     std::array<bool, 128> heldNotes {};
@@ -128,11 +134,22 @@ private:
     int clipBars = 4;
     std::array<int, 8> lastProgSig {};
     std::array<int, 2> lastLayoutSig {};
-    std::array<int, 9> lastMelSig {};
+    std::array<int, 11> lastMelSig {};
+    std::array<int, 8> barSalt {};
+    std::array<int, 3> lastChordSig {};
+    bool prevHostPlaying = false;
     std::atomic<int> version { 0 };
 
     // ---- parameters ----
     std::atomic<float>* genreP = nullptr;
+    std::atomic<float>* complexP = nullptr;
+    std::atomic<float>* instrumentP = nullptr;
+    std::atomic<float>* soundP = nullptr;
+    std::atomic<float>* volumeP = nullptr;
+    std::atomic<float>* timingP = nullptr;
+    std::atomic<float>* strumP = nullptr;
+    std::atomic<float>* strumDirP = nullptr;
+    std::atomic<float>* strumHumP = nullptr;
     std::atomic<float>* sourceP = nullptr;
     std::atomic<float>* outputP = nullptr;
     std::atomic<float>* keyP = nullptr;
@@ -153,7 +170,27 @@ private:
     std::atomic<float>* progSeedP = nullptr;
 
     // ---- playback ----
-    struct ActiveNote { bool used = false; int pitch = 0; double offPpq = 0.0; };
+    struct ActiveNote { bool used = false; bool chord = false; int pitch = 0; double offPpq = 0.0; };
+
+    // ---- built-in sounds (so the plugin can be heard on its own) ----
+    struct SynthEv { int offset = 0; bool on = false; int pitch = 0; int vel = 0; bool chord = false; };
+    struct SynthVoice
+    {
+        bool used = false, released = false, chord = false;
+        int pitch = 0, sound = 0, ksLen = 0, ksPos = 0, age = 0;
+        float vel = 0.0f, atk = 0.0f, dec = 1.0f, rel = 1.0f, relG = 1.0f, ph = 0.0f, ph2 = 0.0f, ph3 = 0.0f, lp = 0.0f, vib = 0.0f;
+        double freq = 440.0;
+        juce::uint32 order = 0;
+        std::array<float, 2048> ks {};
+    };
+    void processBlockInner (juce::AudioBuffer<float>&, juce::MidiBuffer&);
+    void renderSynth (juce::AudioBuffer<float>&);
+    int soundFor (bool chord) const;
+    std::array<SynthEv, 512> synthEv {};
+    int synthEvCount = 0;
+    std::array<SynthVoice, 24> voices {};
+    juce::uint32 voiceCounter = 0;
+    juce::Random noiseRng;
     std::array<ActiveNote, 64> active {};
     double sampleRate = 44100.0;
     double freeRunPpq = 0.0;

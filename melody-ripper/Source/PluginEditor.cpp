@@ -5,6 +5,12 @@ namespace
 {
     constexpr float pi = juce::MathConstants<float>::pi;
 
+    juce::Colour secondOf (juce::Colour c)
+    {
+        if (c.getSaturation() < 0.12f) return c.darker (0.55f);
+        return c.withRotatedHue (0.10f).brighter (0.05f);
+    }
+
     juce::Point<float> polar (juce::Point<float> c, float r, float a)
     {
         return { c.x + r * std::sin (a), c.y - r * std::cos (a) };
@@ -32,7 +38,7 @@ FuturisticLookAndFeel::FuturisticLookAndFeel() { setTheme (getThemes()[0]); }
 
 void FuturisticLookAndFeel::setTheme (const Theme& t)
 {
-    accent = t.accent; panel = t.panel; bg = t.bg;
+    accent = t.accent; accent2 = secondOf (t.accent); panel = t.panel; bg = t.bg;
 
     setColour (juce::ComboBox::textColourId, juce::Colours::white);
     setColour (juce::ComboBox::backgroundColourId, panel.brighter (0.07f));
@@ -83,28 +89,43 @@ void FuturisticLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, i
             fill.addCentredArc (c.x, c.y, ringR, ringR, 0.0f, startAngle, angle, true);
             g.setColour (accent.withAlpha (0.22f));
             g.strokePath (fill, juce::PathStrokeType (8.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setColour (accent);
+            g.setGradientFill (juce::ColourGradient (accent, c.x - ringR, c.y + ringR, accent2, c.x + ringR, c.y - ringR, false));
             g.strokePath (fill, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
 
-    // skirt (flared base of the DM-1100)
+    // soft cast shadow on the panel
     const float kr = R - 7.0f;
-    g.setColour (Colours::black.withAlpha (0.55f));
-    g.fillEllipse (c.x - kr, c.y - kr + 3.0f, kr * 2.0f, kr * 2.0f);
+    for (int i = 0; i < 6; ++i)
+    {
+        const float e = (float) i * 1.4f;
+        g.setColour (Colours::black.withAlpha (0.10f));
+        g.fillEllipse (c.x - kr - e + 1.0f, c.y - kr - e + 4.5f, (kr + e) * 2.0f, (kr + e) * 2.0f);
+    }
 
-    juce::ColourGradient skirt (Colour (0xff35363a), c.x - kr * 0.6f, c.y - kr * 0.7f,
-                                Colour (0xff060607), c.x + kr * 0.7f, c.y + kr * 0.8f, false);
-    g.setGradientFill (skirt);
+    // skirt (flared base of the DM-1100): domed radial shading plus a bevelled rim
+    g.setGradientFill (juce::ColourGradient (Colour (0xff55575d), c.x - kr * 0.5f, c.y - kr * 0.6f,
+                                             Colour (0xff050506), c.x + kr * 0.6f, c.y + kr * 0.8f, true));
     g.fillEllipse (c.x - kr, c.y - kr, kr * 2.0f, kr * 2.0f);
-    g.setColour (Colours::white.withAlpha (0.12f));
-    g.drawEllipse (c.x - kr, c.y - kr, kr * 2.0f, kr * 2.0f, 1.0f);
-    g.setColour (Colours::black.withAlpha (0.7f));
-    g.drawEllipse (c.x - kr + 2.5f, c.y - kr + 2.5f, (kr - 2.5f) * 2.0f, (kr - 2.5f) * 2.0f, 1.2f);
+    {
+        juce::Path hi, lo;
+        hi.addCentredArc (c.x, c.y, kr - 0.8f, kr - 0.8f, 0.0f, -2.5f, 0.4f, true);
+        lo.addCentredArc (c.x, c.y, kr - 0.8f, kr - 0.8f, 0.0f, 0.6f, 3.6f, true);
+        g.setColour (Colours::white.withAlpha (0.34f));
+        g.strokePath (hi, juce::PathStrokeType (1.6f));
+        g.setColour (Colours::black.withAlpha (0.85f));
+        g.strokePath (lo, juce::PathStrokeType (1.8f));
+    }
+    // concave groove between skirt and body
+    g.setColour (Colours::black.withAlpha (0.75f));
+    g.drawEllipse (c.x - kr * 0.86f, c.y - kr * 0.86f, kr * 1.72f, kr * 1.72f, 2.0f);
+    g.setColour (Colours::white.withAlpha (0.10f));
+    g.drawEllipse (c.x - kr * 0.86f + 1.2f, c.y - kr * 0.86f + 1.2f, kr * 1.72f - 2.4f, kr * 1.72f - 2.4f, 0.8f);
 
     // fluted black body (ridges rotate with the knob, light comes from the top left)
     const float fr = kr * 0.80f;
-    g.setColour (Colour (0xff0d0d0f));
+    g.setGradientFill (juce::ColourGradient (Colour (0xff2a2a2e), c.x - fr * 0.5f, c.y - fr * 0.6f,
+                                             Colour (0xff070708), c.x + fr * 0.7f, c.y + fr * 0.8f, true));
     g.fillEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f);
 
     const int flutes = 30;
@@ -113,27 +134,40 @@ void FuturisticLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, i
     {
         const float a = angle + (float) i * 2.0f * pi / (float) flutes;
         const float lit = 0.5f + 0.5f * std::cos (a - lightAngle);
-        const auto p0 = polar (c, fr * 0.80f, a);
+        const auto p0 = polar (c, fr * 0.78f, a);
         const auto p1 = polar (c, fr * 0.99f, a);
-        g.setColour (Colour::greyLevel (0.09f + 0.36f * lit));
-        g.drawLine (p0.x, p0.y, p1.x, p1.y, 2.1f);
+        g.setColour (Colour::greyLevel (0.06f + 0.46f * lit * lit));
+        g.drawLine (p0.x, p0.y, p1.x, p1.y, 2.3f);
+        const float a2 = a + 0.045f;                 // dark side of each ridge
+        const auto q0 = polar (c, fr * 0.78f, a2);
+        const auto q1 = polar (c, fr * 0.99f, a2);
+        g.setColour (Colours::black.withAlpha (0.6f));
+        g.drawLine (q0.x, q0.y, q1.x, q1.y, 1.0f);
     }
-    g.setColour (Colours::black.withAlpha (0.55f));
+    // convex gloss over the body
+    g.setGradientFill (juce::ColourGradient (Colours::white.withAlpha (0.20f), c.x - fr * 0.45f, c.y - fr * 0.55f,
+                                             Colours::white.withAlpha (0.0f), c.x - fr * 0.45f + fr * 1.1f, c.y - fr * 0.55f + fr * 1.1f, true));
+    g.fillEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f);
+    g.setGradientFill (juce::ColourGradient (Colours::black.withAlpha (0.0f), c.x, c.y,
+                                             Colours::black.withAlpha (0.45f), c.x + fr * 0.8f, c.y + fr * 0.9f, true));
+    g.fillEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f);
+    g.setColour (Colours::black.withAlpha (0.65f));
     g.drawEllipse (c.x - fr, c.y - fr, fr * 2.0f, fr * 2.0f, 1.2f);
 
-    // spun-silver inlay
+    // spun-silver inlay, raised dome
     const float sr = kr * 0.54f;
-    juce::ColourGradient silver (Colour (0xfff6f8fa), c.x - sr * 0.45f, c.y - sr * 0.55f,
-                                 Colour (0xff6b7177), c.x + sr * 0.8f, c.y + sr * 0.9f, false);
-    silver.addColour (0.42, Colour (0xffc4c9ce));
-    g.setGradientFill (silver);
+    g.setColour (Colours::black.withAlpha (0.55f));            // shadow the cap casts on the body
+    g.fillEllipse (c.x - sr + 1.2f, c.y - sr + 2.6f, sr * 2.0f, sr * 2.0f);
+
+    g.setGradientFill (juce::ColourGradient (Colour (0xfffbfcfd), c.x - sr * 0.38f, c.y - sr * 0.45f,
+                                             Colour (0xff5d6369), c.x - sr * 0.38f + sr * 1.5f, c.y - sr * 0.45f + sr * 1.6f, true));
     g.fillEllipse (c.x - sr, c.y - sr, sr * 2.0f, sr * 2.0f);
 
     for (float r = sr * 0.14f; r < sr; r += sr * 0.07f)
     {
-        g.setColour (Colours::black.withAlpha (0.09f));
+        g.setColour (Colours::black.withAlpha (0.08f));
         g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 0.6f);
-        g.setColour (Colours::white.withAlpha (0.10f));
+        g.setColour (Colours::white.withAlpha (0.09f));
         g.drawEllipse (c.x - r - 0.6f, c.y - r - 0.6f, r * 2.0f + 1.2f, r * 2.0f + 1.2f, 0.5f);
     }
     for (int wedge = 0; wedge < 2; ++wedge)
@@ -148,8 +182,20 @@ void FuturisticLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, i
             g.fillPath (w);
         }
     }
-    g.setColour (Colours::black.withAlpha (0.7f));
-    g.drawEllipse (c.x - sr, c.y - sr, sr * 2.0f, sr * 2.0f, 1.4f);
+    // bevel: light top-left, dark bottom-right
+    {
+        juce::Path hi, lo;
+        hi.addCentredArc (c.x, c.y, sr - 0.7f, sr - 0.7f, 0.0f, -2.6f, 0.3f, true);
+        lo.addCentredArc (c.x, c.y, sr - 0.7f, sr - 0.7f, 0.0f, 0.5f, 3.5f, true);
+        g.setColour (Colours::white.withAlpha (0.9f));
+        g.strokePath (hi, juce::PathStrokeType (1.3f));
+        g.setColour (Colours::black.withAlpha (0.65f));
+        g.strokePath (lo, juce::PathStrokeType (1.5f));
+    }
+    // specular glint
+    g.setGradientFill (juce::ColourGradient (Colours::white.withAlpha (0.85f), c.x - sr * 0.42f, c.y - sr * 0.5f,
+                                             Colours::white.withAlpha (0.0f), c.x - sr * 0.42f + sr * 0.5f, c.y - sr * 0.5f + sr * 0.5f, true));
+    g.fillEllipse (c.x - sr * 0.8f, c.y - sr * 0.9f, sr * 0.9f, sr * 0.8f);
 
     // white indicator line on the black body
     const auto i0 = polar (c, sr * 1.12f, angle);
@@ -161,18 +207,37 @@ void FuturisticLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, i
     g.strokePath (line, juce::PathStrokeType (5.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setColour (Colours::white);
     g.strokePath (line, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
 
-    // fixed highlight on the skirt
-    juce::Path spec;
-    spec.addCentredArc (c.x, c.y, kr - 1.5f, kr - 1.5f, 0.0f, -1.25f, -0.45f, true);
-    g.setColour (Colours::white.withAlpha (0.16f));
-    g.strokePath (spec, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+void FuturisticLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
+                                              float, float, juce::Slider::SliderStyle, juce::Slider&)
+{
+    const float cy = (float) y + (float) height * 0.5f;
+    const float x0 = (float) x + 8.0f, x1 = (float) x + (float) width - 8.0f;
+    const juce::Rectangle<float> groove (x0, cy - 3.0f, x1 - x0, 6.0f);
+    g.setColour (bg.darker (0.5f));
+    g.fillRoundedRectangle (groove, 3.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (groove, 3.0f, 1.0f);
+
+    const auto filled = groove.withRight (juce::jmax (x0 + 1.0f, sliderPos));
+    g.setGradientFill (juce::ColourGradient (accent, filled.getX(), 0.0f, accent2, groove.getRight(), 0.0f, false));
+    g.fillRoundedRectangle (filled, 3.0f);
+
+    const float tr = 8.0f;
+    g.setColour (juce::Colours::black.withAlpha (0.5f));
+    g.fillEllipse (sliderPos - tr + 1.0f, cy - tr + 2.5f, tr * 2.0f, tr * 2.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffbfcfd), sliderPos - tr * 0.4f, cy - tr * 0.5f,
+                                             juce::Colour (0xff5d6369), sliderPos + tr * 0.8f, cy + tr * 0.9f, true));
+    g.fillEllipse (sliderPos - tr, cy - tr, tr * 2.0f, tr * 2.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawEllipse (sliderPos - tr, cy - tr, tr * 2.0f, tr * 2.0f, 1.0f);
 }
 
 void FuturisticLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box)
 {
     const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (0.5f);
-    g.setColour (panel.brighter (0.07f));
+    g.setGradientFill (juce::ColourGradient (panel.brighter (0.16f), 0.0f, 0.0f, panel.brighter (0.03f), 0.0f, (float) h, false));
     g.fillRoundedRectangle (r, 6.0f);
     g.setColour (accent.withAlpha (box.isEnabled() ? (box.hasKeyboardFocus (true) ? 0.9f : 0.42f) : 0.14f));
     g.drawRoundedRectangle (r, 6.0f, 1.0f);
@@ -201,9 +266,17 @@ void FuturisticLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Butto
                                                   bool highlighted, bool down)
 {
     const auto r = button.getLocalBounds().toFloat().reduced (0.5f);
-    const bool on = button.getToggleState();
+    const bool primary = (bool) button.getProperties().getWithDefault ("primary", false);
+    const bool on = button.getToggleState() || primary;
 
-    g.setColour (on ? accent : panel.brighter (down ? 0.22f : (highlighted ? 0.14f : 0.07f)));
+    if (on)
+    {
+        const float lift = down ? -0.12f : (highlighted ? 0.12f : 0.0f);
+        g.setGradientFill (juce::ColourGradient (accent.brighter (0.25f + lift), r.getX(), r.getY(),
+                                                 accent2.darker (0.1f - lift), r.getRight(), r.getBottom(), false));
+    }
+    else
+        g.setColour (panel.brighter (down ? 0.22f : (highlighted ? 0.14f : 0.07f)));
     g.fillRoundedRectangle (r, 6.0f);
     if (on)
     {
@@ -222,7 +295,7 @@ juce::Font FuturisticLookAndFeel::getTextButtonFont (juce::TextButton&, int)
 void FuturisticLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool, bool)
 {
     g.setFont (getTextButtonFont (button, button.getHeight()));
-    g.setColour (button.getToggleState() ? bg : juce::Colours::white.withAlpha (button.isEnabled() ? 0.95f : 0.4f));
+    g.setColour ((button.getToggleState() || (bool) button.getProperties().getWithDefault ("primary", false)) ? bg.darker (0.6f) : juce::Colours::white.withAlpha (button.isEnabled() ? 0.95f : 0.4f));
     g.drawText (button.getButtonText(), button.getLocalBounds().reduced (2, 0), juce::Justification::centred);
 }
 
@@ -273,7 +346,7 @@ void ModeSwitch::paint (juce::Graphics& g)
 
     g.setColour (accent.withAlpha (0.22f));
     g.fillRoundedRectangle (thumb.expanded (3.0f), rad);
-    juce::ColourGradient grad (accent.brighter (0.35f), thumb.getX(), thumb.getY(), accent.darker (0.15f), thumb.getX(), thumb.getBottom(), false);
+    juce::ColourGradient grad (accent.brighter (0.3f), thumb.getX(), thumb.getY(), secondOf (accent).darker (0.1f), thumb.getRight(), thumb.getBottom(), false);
     g.setGradientFill (grad);
     g.fillRoundedRectangle (thumb, rad - 3.0f);
 
@@ -287,6 +360,115 @@ void ModeSwitch::paint (juce::Graphics& g)
     g.drawText ("MELODY", juce::Rectangle<float> (r.getX(), r.getY(), tw, r.getHeight()), juce::Justification::centred);
     g.setColour (light.interpolatedWith (dark, pos));
     g.drawText ("CHORDS", juce::Rectangle<float> (r.getX() + tw, r.getY(), tw, r.getHeight()), juce::Justification::centred);
+}
+
+// ===================================================================== SpinWheel
+void SpinWheel::spin()
+{
+    if (spinning) return;
+    spinning = true;
+    startAngle = angle;
+    totalTurn = (3.0f + juce::Random::getSystemRandom().nextFloat() * 1.5f) * 2.0f * pi;
+    startMs = juce::Time::getMillisecondCounter();
+    startTimerHz (60);
+}
+
+void SpinWheel::timerCallback()
+{
+    const float t = juce::jmin (1.0f, (float) (juce::Time::getMillisecondCounter() - startMs) / 1400.0f);
+    const float e = 1.0f - std::pow (1.0f - t, 3.0f);
+    angle = startAngle + totalTurn * e;
+    repaint();
+    if (t >= 1.0f)
+    {
+        spinning = false;
+        stopTimer();
+        if (onFinished) onFinished();
+    }
+}
+
+void SpinWheel::paint (juce::Graphics& g)
+{
+    const auto b = getLocalBounds().toFloat().reduced (5.0f);
+    const float R = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
+    const auto c = b.getCentre();
+
+    if (spinning)
+    {
+        g.setGradientFill (juce::ColourGradient (c1.withAlpha (0.30f), c.x, c.y, c1.withAlpha (0.0f), c.x + R * 1.5f, c.y, true));
+        g.fillEllipse (c.x - R * 1.5f, c.y - R * 1.5f, R * 3.0f, R * 3.0f);
+    }
+
+    // dark dial face
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff23262c), c.x - R * 0.4f, c.y - R * 0.5f,
+                                             juce::Colour (0xff07080a), c.x + R * 0.8f, c.y + R * 0.9f, true));
+    g.fillEllipse (c.x - R, c.y - R, R * 2.0f, R * 2.0f);
+
+    // thin gradient ring
+    g.setGradientFill (juce::ColourGradient (c1, c.x - R, c.y + R, c2, c.x + R, c.y - R, false));
+    g.drawEllipse (c.x - R, c.y - R, R * 2.0f, R * 2.0f, 2.2f);
+
+    // rotating tick marks; the one passing the top pointer lights up
+    const int ticks = 24;
+    const float step = 2.0f * pi / (float) ticks;
+    float bestDiff = 10.0f; int bestK = 0;
+    for (int k = 0; k < ticks; ++k)
+    {
+        float a = std::fmod (angle + (float) k * step, 2.0f * pi);
+        if (a < 0) a += 2.0f * pi;
+        const float diff = std::min (a, 2.0f * pi - a);
+        if (diff < bestDiff) { bestDiff = diff; bestK = k; }
+    }
+    for (int k = 0; k < ticks; ++k)
+    {
+        const float a = angle + (float) k * step;
+        const bool major = (k % 6 == 0);
+        const float r0 = R * (major ? 0.60f : 0.68f), r1 = R * 0.82f;
+        const auto p0 = polar (c, r0, a), p1 = polar (c, r1, a);
+        const bool lit = (k == bestK) && bestDiff < step * 0.5f;
+        if (lit)
+        {
+            g.setColour (c1.withAlpha (0.35f));
+            g.drawLine (p0.x, p0.y, p1.x, p1.y, 5.0f);
+        }
+        g.setColour (lit ? juce::Colours::white : juce::Colours::white.withAlpha (major ? 0.55f : 0.25f));
+        g.drawLine (p0.x, p0.y, p1.x, p1.y, major || lit ? 1.8f : 1.1f);
+    }
+
+    // comet arc while spinning
+    if (spinning)
+    {
+        const float head = angle * 1.15f;
+        for (int k = 0; k < 14; ++k)
+        {
+            juce::Path seg;
+            const float a0 = head - (float) (k + 1) * 0.085f, a1 = head - (float) k * 0.085f;
+            seg.addCentredArc (c.x, c.y, R * 0.92f, R * 0.92f, 0.0f, a0, a1, true);
+            g.setColour (c1.brighter (0.3f).withAlpha (0.9f * (1.0f - (float) k / 14.0f)));
+            g.strokePath (seg, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+    }
+
+    // centre: shuffle icon
+    const float ir = R * 0.30f;
+    g.setGradientFill (juce::ColourGradient (c1.brighter (0.3f), c.x - ir, c.y - ir, c2, c.x + ir, c.y + ir, false));
+    for (int dir = -1; dir <= 1; dir += 2)
+    {
+        juce::Path arrow;
+        arrow.startNewSubPath (c.x - ir, c.y + (float) dir * ir * 0.55f);
+        arrow.cubicTo (c.x - ir * 0.1f, c.y + (float) dir * ir * 0.55f, c.x + ir * 0.1f, c.y - (float) dir * ir * 0.55f, c.x + ir * 0.75f, c.y - (float) dir * ir * 0.55f);
+        g.strokePath (arrow, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        juce::Path head;
+        const float hx = c.x + ir * 0.95f, hy = c.y - (float) dir * ir * 0.55f;
+        head.addTriangle (hx, hy, hx - 5.0f, hy - 3.5f, hx - 5.0f, hy + 3.5f);
+        g.fillPath (head);
+    }
+
+    // pointer
+    juce::Path tri;
+    tri.addTriangle (c.x - 4.5f, b.getY() - 4.0f, c.x + 4.5f, b.getY() - 4.0f, c.x, b.getY() + 5.0f);
+    g.setColour (c1);
+    g.fillPath (tri);
 }
 
 // ====================================================================== PianoRoll
@@ -319,7 +501,7 @@ PianoRoll::PianoRoll (MelodyRipperProcessor& p, Target t) : proc (p), target (t)
     addAndMakeVisible (vBar);
 }
 
-void PianoRoll::setColours (juce::Colour a, juce::Colour b) { accent = a; bg = b; repaint(); }
+void PianoRoll::setColours (juce::Colour a, juce::Colour b) { accent = a; accent2 = secondOf (a); bg = b; repaint(); }
 
 void PianoRoll::setPlayhead (bool isRunning, double beats)
 {
@@ -356,6 +538,7 @@ void PianoRoll::resized()
 {
     auto r = getLocalBounds();
     toolbarArea = r.removeFromTop (toolbarH);
+    dragChip = juce::Rectangle<int> (getWidth() - 134, 4, 124, 18);
     auto rulerRow = r.removeFromTop (rulerH);
     rulerArea = juce::Rectangle<int> (keyW, rulerRow.getY(), juce::jmax (0, r.getWidth() - keyW - barSize), rulerH);
     gridArea = juce::Rectangle<int> (keyW, r.getY(), juce::jmax (0, r.getWidth() - keyW - barSize),
@@ -488,15 +671,27 @@ void PianoRoll::paint (juce::Graphics& g)
     g.fillAll (bg.brighter (0.03f));
 
     // toolbar
-    g.setColour (bg.brighter (0.08f));
+    g.setGradientFill (juce::ColourGradient (bg.brighter (0.14f), 0.0f, 0.0f, bg.brighter (0.05f), 0.0f, (float) toolbarH, false));
     g.fillRect (toolbarArea);
     g.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
     g.setColour (juce::Colours::white.withAlpha (0.55f));
     g.drawText ("TIME", keyW + 4, 0, 38, toolbarH, juce::Justification::centredLeft);
     g.drawText ("PITCH", vMinus.getX() - 44, 0, 42, toolbarH, juce::Justification::centredLeft);
     g.setColour (accent.withAlpha (0.9f));
-    g.drawText (target == Target::Melody ? "MELODY NOTES" : "CHORD NOTES", getWidth() - 160, 0, 150, toolbarH,
+    g.drawText (target == Target::Melody ? "MELODY NOTES" : "CHORD NOTES", getWidth() - 310, 0, 170, toolbarH,
                 juce::Justification::centredRight);
+    if (makeFile)
+    {
+        const auto cr = dragChip.toFloat();
+        g.setGradientFill (juce::ColourGradient (accent.brighter (0.2f), cr.getX(), cr.getY(), accent2, cr.getRight(), cr.getBottom(), false));
+        g.fillRoundedRectangle (cr, 5.0f);
+        g.setColour (bg.darker (0.8f));
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 2; ++j)
+                g.fillEllipse (cr.getX() + 7.0f + (float) i * 4.5f, cr.getY() + 5.5f + (float) j * 4.5f, 2.4f, 2.4f);
+        g.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
+        g.drawText ("DRAG MIDI OUT", cr.withTrimmedLeft (26.0f), juce::Justification::centredLeft);
+    }
 
     // grid
     {
@@ -551,14 +746,24 @@ void PianoRoll::paint (juce::Graphics& g)
                 }
                 const bool hot = ((int) i == hoverIdx) || ((int) i == dragIdx);
                 const float vel = 0.55f + 0.45f * (float) n.velocity / 127.0f;
-                g.setColour (accent.withAlpha (0.22f));
-                g.fillRoundedRectangle (r.expanded (1.5f), 3.0f);
-                g.setColour ((hot ? accent.brighter (0.4f) : accent).withMultipliedAlpha (vel));
+                g.setColour (accent.withAlpha (0.20f));
+                g.fillRoundedRectangle (r.expanded (2.0f), 4.0f);
+                const auto top = hot ? accent.brighter (0.5f) : accent.brighter (0.15f);
+                const auto bot = hot ? accent2.brighter (0.2f) : accent2.darker (0.15f);
+                g.setGradientFill (juce::ColourGradient (top.withMultipliedAlpha (vel), r.getX(), r.getY(),
+                                                         bot.withMultipliedAlpha (vel), r.getRight(), r.getBottom(), false));
                 g.fillRoundedRectangle (r, 2.5f);
+                g.setColour (juce::Colours::white.withAlpha (0.28f));
+                g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + 2.0f, r.getRight() - 2.0f);
                 g.setColour (juce::Colours::black.withAlpha (0.35f));
                 g.drawRoundedRectangle (r, 2.5f, 1.0f);
             }
         };
+        if (flashBar >= 0 && flashAlpha > 0.0f)
+        {
+            g.setColour (accent.withAlpha (0.22f * flashAlpha));
+            g.fillRect (beatToX (flashBar * 4.0), (float) gridArea.getY(), (float) (4.0 * pxPerBeat), (float) gridArea.getHeight());
+        }
         drawNotes (ghostNotes(), true);
         drawNotes (editNotes(), false);
 
@@ -566,7 +771,9 @@ void PianoRoll::paint (juce::Graphics& g)
         {
             const double loopLen = juce::jmax (1.0, snap.bars * 4.0);
             const float x = beatToX (std::fmod (playBeats, loopLen));
-            g.setColour (juce::Colours::white.withAlpha (0.85f));
+            g.setColour (accent.withAlpha (0.18f));
+            g.fillRect (x - 3.0f, (float) gridArea.getY(), 6.0f, (float) gridArea.getHeight());
+            g.setColour (juce::Colours::white.withAlpha (0.9f));
             g.drawVerticalLine ((int) x, (float) gridArea.getY(), (float) gridArea.getBottom());
         }
     }
@@ -599,7 +806,8 @@ void PianoRoll::paint (juce::Graphics& g)
     {
         juce::Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (juce::Rectangle<int> (keyW, rulerArea.getY(), rulerArea.getWidth(), rulerH));
-        g.setColour (bg.brighter (0.12f));
+        g.setGradientFill (juce::ColourGradient (bg.brighter (0.16f), 0.0f, (float) rulerArea.getY(),
+                                                 bg.brighter (0.07f), 0.0f, (float) rulerArea.getBottom(), false));
         g.fillRect (rulerArea);
 
         const double total = juce::jmax (1.0, snap.bars * 4.0);
@@ -629,14 +837,75 @@ void PianoRoll::paint (juce::Graphics& g)
         }
     }
 
+    // per-bar "re-roll this bar" buttons (melody roll)
+    if (target == Target::Melody && onBarRegen)
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (juce::Rectangle<int> (keyW, rulerArea.getY(), rulerArea.getWidth(), rulerH));
+        for (int b = 0; b < snap.bars; ++b)
+        {
+            const auto r = barButtonRect (b);
+            if (r.isEmpty() || r.getRight() < keyW || r.getX() > getWidth()) continue;
+            const bool hot = (b == hoverBar);
+            g.setGradientFill (juce::ColourGradient ((hot ? accent.brighter (0.4f) : accent).withAlpha (hot ? 1.0f : 0.85f), r.getX(), r.getY(),
+                                                     (hot ? accent2.brighter (0.3f) : accent2).withAlpha (hot ? 1.0f : 0.85f), r.getRight(), r.getBottom(), false));
+            g.fillRoundedRectangle (r, 4.0f);
+
+            const auto c = r.getCentre();
+            juce::Path arrow;
+            arrow.addCentredArc (c.x, c.y, 4.2f, 4.2f, 0.0f, 0.7f, 5.6f, true);
+            g.setColour (bg.darker (0.8f));
+            g.strokePath (arrow, juce::PathStrokeType (1.6f));
+            juce::Path head;
+            head.addTriangle (c.x + 4.6f, c.y - 4.6f, c.x + 4.8f, c.y + 0.2f, c.x + 0.4f, c.y - 1.4f);
+            g.fillPath (head);
+        }
+    }
+
     g.setColour (accent.withAlpha (0.25f));
     g.drawRect (getLocalBounds().toFloat(), 1.0f);
+}
+
+juce::Rectangle<float> PianoRoll::barButtonRect (int bar) const
+{
+    const float x0 = beatToX (bar * 4.0), x1 = beatToX (bar * 4.0 + 4.0);
+    if (x1 - x0 < 56.0f) return {};
+    return { x1 - 26.0f, (float) rulerArea.getY() + 2.0f, 22.0f, 14.0f };
+}
+
+int PianoRoll::barButtonAt (juce::Point<float> p) const
+{
+    if (target != Target::Melody || ! onBarRegen || ! rulerArea.toFloat().contains (p)) return -1;
+    for (int b = 0; b < snap.bars; ++b)
+        if (barButtonRect (b).contains (p)) return b;
+    return -1;
+}
+
+void PianoRoll::timerCallback()
+{
+    flashAlpha -= 0.07f;
+    if (flashAlpha <= 0.0f) { flashAlpha = 0.0f; flashBar = -1; stopTimer(); }
+    repaint (gridArea);
 }
 
 void PianoRoll::mouseDown (const juce::MouseEvent& e)
 {
     mode = Mode::None;
     dragIdx = -1;
+
+    if (makeFile && dragChip.contains (e.getPosition())) { chipDown = true; chipStarted = false; return; }
+
+    const int rb = barButtonAt (e.position);
+    if (rb >= 0)
+    {
+        flashBar = rb;
+        flashAlpha = 1.0f;
+        startTimerHz (30);
+        onBarRegen (rb);
+        seenVersion = -1;
+        repaint();
+        return;
+    }
     if (! gridArea.contains (e.getPosition())) return;
 
     const auto pos = e.position;
@@ -677,6 +946,19 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
 
 void PianoRoll::mouseDrag (const juce::MouseEvent& e)
 {
+    if (chipDown)
+    {
+        if (! chipStarted && e.getDistanceFromDragStart() > 4 && makeFile)
+        {
+            const auto f = makeFile();
+            if (f.existsAsFile())
+            {
+                chipStarted = true;
+                juce::DragAndDropContainer::performExternalDragDropOfFiles (juce::StringArray (f.getFullPathName()), false, this);
+            }
+        }
+        return;
+    }
     auto& notes = editNotes();
     if (mode == Mode::None || dragIdx < 0 || dragIdx >= (int) notes.size()) return;
 
@@ -700,6 +982,7 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
 
 void PianoRoll::mouseUp (const juce::MouseEvent&)
 {
+    if (chipDown) { chipDown = false; chipStarted = false; return; }
     mode = Mode::None;
     dragIdx = -1;
     seenVersion = -1;   // reload the (sorted) notes from the processor on the next tick
@@ -708,6 +991,11 @@ void PianoRoll::mouseUp (const juce::MouseEvent&)
 
 void PianoRoll::mouseMove (const juce::MouseEvent& e)
 {
+    if (makeFile && dragChip.contains (e.getPosition())) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); return; }
+    const int hb = barButtonAt (e.position);
+    if (hb != hoverBar) { hoverBar = hb; repaint (rulerArea); }
+    if (hb >= 0) { setMouseCursor (juce::MouseCursor::PointingHandCursor); return; }
+
     int idx = -1;
     if (gridArea.contains (e.getPosition()))
     {
@@ -725,6 +1013,7 @@ void PianoRoll::mouseMove (const juce::MouseEvent& e)
 
 void PianoRoll::mouseExit (const juce::MouseEvent&)
 {
+    if (hoverBar != -1) { hoverBar = -1; repaint (rulerArea); }
     if (hoverIdx != -1) { hoverIdx = -1; repaint(); }
 }
 
@@ -851,27 +1140,64 @@ MelodyRipperEditor::MelodyRipperEditor (MelodyRipperProcessor& p)
     eraBox.onChange = [this] { processor.resetPicks (true, true); };
 
     // ---- melody tab
+    setupCombo (instrumentBox, "instrument", "INSTRUMENT");
+    instrumentAtt = std::make_unique<ComboAttachment> (processor.apvts, "instrument", instrumentBox);
+    setupCombo (soundBox, "sound", "BUILT-IN SOUND");
+    soundAtt = std::make_unique<ComboAttachment> (processor.apvts, "sound", soundBox);
+    volumeSl.setSliderStyle (juce::Slider::LinearHorizontal);
+    volumeSl.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    addAndMakeVisible (volumeSl);
+    captions.push_back ({ &volumeSl, "BUILT-IN VOLUME", false });
+    volumeAtt = std::make_unique<SliderAttachment> (processor.apvts, "volume", volumeSl);
+    setupCombo (complexBox, "complex", "COMPLEXITY");
+    complexAtt = std::make_unique<ComboAttachment> (processor.apvts, "complex", complexBox);
     setupCombo (mlibBox, "", "MELODY STYLE");
     mlibBox.onChange = [this] { processor.setPick (true, mlibBox.getSelectedItemIndex()); };
     addAndMakeVisible (generateBtn);
-    generateBtn.onClick = [this] { randomiseParam ("seed", 9999); };
+    generateBtn.getProperties().set ("primary", true);
+    newProgBtn.getProperties().set ("primary", true);
+    wheel.onFinished = [this] { processor.resetBarSalts(); randomiseParam ("seed", 9999); };
+    addAndMakeVisible (wheel);
+    generateBtn.onClick = [this] { wheel.spin(); };
+    rollMelody.onBarRegen = [this] (int bar) { processor.regenerateBar (bar); };
 
-    setupKnob (densitySl, "DENSITY");
-    setupKnob (leapSl, "LEAPS");
+    setupKnob (densitySl, "HOW MANY NOTES");
+    setupKnob (leapSl, "BIG JUMPS");
     setupKnob (gateSl, "NOTE LENGTH");
-    setupKnob (swingSl, "SWING");
-    setupKnob (lowOctSl, "LOW OCTAVE");
-    setupKnob (rangeSl, "RANGE");
+    setupKnob (swingSl, "BOUNCE");
+    setupKnob (lowOctSl, "LOWEST NOTE");
+    setupKnob (rangeSl, "PITCH SPAN");
+    setupKnob (strumSl, "STRUM AMOUNT");
+    setupKnob (humSl, "HUMANIZE");
     densityAtt = std::make_unique<SliderAttachment> (processor.apvts, "density", densitySl);
     leapAtt    = std::make_unique<SliderAttachment> (processor.apvts, "leap", leapSl);
     gateAtt    = std::make_unique<SliderAttachment> (processor.apvts, "gate", gateSl);
     swingAtt   = std::make_unique<SliderAttachment> (processor.apvts, "swing", swingSl);
     lowOctAtt  = std::make_unique<SliderAttachment> (processor.apvts, "lowoct", lowOctSl);
     rangeAtt   = std::make_unique<SliderAttachment> (processor.apvts, "range", rangeSl);
+    strumAtt   = std::make_unique<SliderAttachment> (processor.apvts, "strum", strumSl);
+    humAtt     = std::make_unique<SliderAttachment> (processor.apvts, "strumhum", humSl);
+
+    // plain-English value readouts (set after the attachments, which install their own)
+    auto percent = [] (juce::Slider& sl, const char* zero = nullptr)
+    {
+        sl.textFromValueFunction = [zero] (double v) { return (zero != nullptr && v < 0.5) ? juce::String (zero) : juce::String ((int) v) + "%"; };
+        sl.updateText();
+    };
+    percent (densitySl); percent (leapSl); percent (gateSl); percent (swingSl, "Straight");
+    percent (strumSl, "Off"); percent (humSl, "Off");
+    lowOctSl.textFromValueFunction = [] (double v) { return "C" + juce::String ((int) v); };
+    lowOctSl.updateText();
+    rangeSl.textFromValueFunction = [] (double v) { return v < 1.5 ? juce::String ("1 octave") : juce::String ((int) v) + " octaves"; };
+    rangeSl.updateText();
 
     // ---- chords tab
     setupCombo (levelBox, "level", "CHORD STYLE");
     setupCombo (pickBox, "", "PROGRESSION");
+    setupCombo (strumDirBox, "strumdir", "STRUM DIRECTION");
+    strumDirAtt = std::make_unique<ComboAttachment> (processor.apvts, "strumdir", strumDirBox);
+    setupCombo (timingBox, "timing", "");
+    timingAtt = std::make_unique<ComboAttachment> (processor.apvts, "timing", timingBox);
     setupCombo (chordsBox, "chords", "CHORDS");
     setupCombo (barsBox, "barsper", "BARS EACH");
     levelAtt  = std::make_unique<ComboAttachment> (processor.apvts, "level", levelBox);
@@ -922,8 +1248,8 @@ MelodyRipperEditor::MelodyRipperEditor (MelodyRipperProcessor& p)
     saveMelodyBtn.onClick = [this] { saveMidi (false); };
     saveChordsBtn.onClick = [this] { saveMidi (true); };
 
-    dragMelody.text = "Drag melody .mid into FL";
-    dragChords.text = "Drag chords .mid into FL";
+    dragMelody.text = "DRAG MELODY  .mid  INTO FL";
+    dragChords.text = "DRAG CHORDS  .mid  INTO FL";
     auto tempFolder = []
     {
         auto d = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MelodyRipper");
@@ -932,6 +1258,10 @@ MelodyRipperEditor::MelodyRipperEditor (MelodyRipperProcessor& p)
     };
     dragMelody.makeFile = [this, tempFolder] { return processor.writeMidiFile (false, tempFolder()); };
     dragChords.makeFile = [this, tempFolder] { return processor.writeMidiFile (true, tempFolder()); };
+    rollMelody.makeFile = dragMelody.makeFile;
+    rollChords.makeFile = dragChords.makeFile;
+    rollMelody.resized();
+    rollChords.resized();
     addAndMakeVisible (dragMelody);
     addChildComponent (dragChords);
 
@@ -998,13 +1328,19 @@ void MelodyRipperEditor::updateVisibility()
 {
     const bool m = ! chordsTab, c = chordsTab;
     mlibBox.setVisible (m);
+    complexBox.setVisible (m);
+    instrumentBox.setVisible (m);
+    soundBox.setVisible (m);
+    wheel.setVisible (m);
     generateBtn.setVisible (m);
     for (auto* s : { &densitySl, &leapSl, &gateSl, &swingSl, &lowOctSl, &rangeSl }) s->setVisible (m);
     rollMelody.setVisible (m);
     saveMelodyBtn.setVisible (m);
     dragMelody.setVisible (m);
 
-    for (auto* b : { &levelBox, &pickBox, &chordsBox, &barsBox }) b->setVisible (c);
+    for (auto* b : { &levelBox, &pickBox, &chordsBox, &barsBox, &strumDirBox }) b->setVisible (c);
+    strumSl.setVisible (c);
+    humSl.setVisible (c);
     newProgBtn.setVisible (c);
     rollChords.setVisible (c);
     saveChordsBtn.setVisible (c);
@@ -1029,6 +1365,7 @@ void MelodyRipperEditor::applyTheme (int index)
     rollMelody.setColours (theme.accent, theme.bg);
     rollChords.setColours (theme.accent, theme.bg);
     for (auto* h : { &dragMelody, &dragChords }) { h->accent = theme.accent; h->panel = theme.panel; }
+    wheel.setColours (theme.accent, secondOf (theme.accent));
     sendLookAndFeelChange();
     repaint();
 }
@@ -1116,21 +1453,32 @@ void MelodyRipperEditor::timerCallback()
 
 void MelodyRipperEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (theme.bg.brighter (0.03f), 0.0f, 0.0f, theme.bg.darker (0.3f), 0.0f, (float) kH, false));
-    g.fillAll();
+    const auto a1 = theme.accent, a2 = secondOf (theme.accent);
 
-    // header
-    g.setColour (theme.accent.withAlpha (0.25f));
-    g.drawHorizontalLine (56, 0.0f, (float) kW);
+    // base: deep diagonal gradient with a soft colour glow in two corners
+    g.setGradientFill (juce::ColourGradient (theme.bg.brighter (0.05f), 0.0f, 0.0f, theme.bg.darker (0.45f), (float) kW, (float) kH, false));
+    g.fillAll();
+    g.setGradientFill (juce::ColourGradient (a1.withAlpha (0.20f), 120.0f, 20.0f, a1.withAlpha (0.0f), 120.0f, 330.0f, true));
+    g.fillRect (0, 0, kW, 360);
+    g.setGradientFill (juce::ColourGradient (a2.withAlpha (0.16f), (float) kW - 80.0f, (float) kH - 40.0f, a2.withAlpha (0.0f), (float) kW - 80.0f, (float) kH - 360.0f, true));
+    g.fillRect (0, 330, kW, kH - 330);
+
+    // header strip with a gradient underline
+    g.setGradientFill (juce::ColourGradient (theme.panel.withAlpha (0.85f), 0.0f, 0.0f, theme.panel.withAlpha (0.25f), 0.0f, 56.0f, false));
+    g.fillRect (0, 0, kW, 56);
+    g.setGradientFill (juce::ColourGradient (a1.withAlpha (0.0f), 0.0f, 0.0f, a1, (float) kW * 0.3f, 0.0f, false));
+    g.fillRect (0, 55, kW / 2, 2);
+    g.setGradientFill (juce::ColourGradient (a1, (float) kW * 0.3f, 0.0f, a2.withAlpha (0.0f), (float) kW, 0.0f, false));
+    g.fillRect (kW / 2, 55, kW / 2, 2);
 
     juce::Font logo (juce::FontOptions (19.0f, juce::Font::bold));
     logo.setExtraKerningFactor (0.18f);
     g.setFont (logo);
-    g.setColour (theme.accent.withAlpha (0.25f));
+    g.setColour (a1.withAlpha (0.25f));
     g.fillEllipse (20.0f, 21.0f, 14.0f, 14.0f);
-    g.setColour (theme.accent);
+    g.setGradientFill (juce::ColourGradient (a1.brighter (0.3f), 23.0f, 24.0f, a2, 31.0f, 32.0f, false));
     g.fillEllipse (23.0f, 24.0f, 8.0f, 8.0f);
-    g.setColour (juce::Colours::white);
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white, 42.0f, 0.0f, a1.brighter (0.5f), 240.0f, 0.0f, false));
     g.drawText ("MELODY RIPPER", 42, 12, 220, 32, juce::Justification::centredLeft);
 
     if (paramValue (processor, "source") < 0.5f)
@@ -1147,12 +1495,19 @@ void MelodyRipperEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white.withAlpha (0.5f));
     g.drawText ("COLOR", 770, 12, 52, 32, juce::Justification::centredRight);
 
-    // tab panel
-    const juce::Rectangle<float> panelR (20.0f, 122.0f, 920.0f, 140.0f);
-    g.setColour (theme.panel);
+    // tab panel: glassy gradient, bright top edge, soft glow
+    const juce::Rectangle<float> panelR (20.0f, 122.0f, 920.0f, 148.0f);
+    g.setColour (a1.withAlpha (0.07f));
+    g.fillRoundedRectangle (panelR.expanded (3.0f), 13.0f);
+    g.setGradientFill (juce::ColourGradient (theme.panel.brighter (0.22f).withAlpha (0.95f), 0.0f, panelR.getY(),
+                                             theme.panel.darker (0.15f).withAlpha (0.95f), 0.0f, panelR.getBottom(), false));
     g.fillRoundedRectangle (panelR, 10.0f);
-    g.setColour (theme.accent.withAlpha (0.22f));
+    g.setGradientFill (juce::ColourGradient (a1.withAlpha (0.55f), panelR.getX(), 0.0f, a2.withAlpha (0.55f), panelR.getRight(), 0.0f, false));
     g.drawRoundedRectangle (panelR, 10.0f, 1.0f);
+    g.setGradientFill (juce::ColourGradient (a1.withAlpha (0.0f), panelR.getX() + 10.0f, 0.0f, a1.withAlpha (0.7f), panelR.getCentreX(), 0.0f, false));
+    g.fillRect (panelR.getX() + 10.0f, panelR.getY(), panelR.getWidth() * 0.5f - 10.0f, 1.5f);
+    g.setGradientFill (juce::ColourGradient (a2.withAlpha (0.7f), panelR.getCentreX(), 0.0f, a2.withAlpha (0.0f), panelR.getRight() - 10.0f, 0.0f, false));
+    g.fillRect (panelR.getCentreX(), panelR.getY(), panelR.getWidth() * 0.5f - 10.0f, 1.5f);
 
     // captions
     for (const auto& c : captions)
@@ -1164,7 +1519,7 @@ void MelodyRipperEditor::paint (juce::Graphics& g)
         {
             g.setFont (juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
             g.setColour (juce::Colours::white.withAlpha (0.55f));
-            g.drawText (c.text, b.getX(), b.getBottom() + 1, b.getWidth(), 14, juce::Justification::centred);
+            g.drawText (c.text, b.getX() - 6, b.getBottom() + 1, b.getWidth() + 12, 14, juce::Justification::centred);
         }
         else
         {
@@ -1174,29 +1529,38 @@ void MelodyRipperEditor::paint (juce::Graphics& g)
         }
     }
 
-    g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.setColour (juce::Colours::white.withAlpha (0.6f));
-    if (! chordsTab)
+    // typical tempo, next to the GENRE caption
+    g.setFont (juce::Font (juce::FontOptions (10.5f)));
+    g.setColour (theme.accent.withAlpha (0.8f));
+    g.drawText (MelodyRipperProcessor::getGenreTempoText (genreBox.getSelectedItemIndex()),
+                genreBox.getX() + 54, genreBox.getY() - 16, 110, 14, juce::Justification::bottomLeft);
+
+    if (chordsTab && paramValue (processor, "source") < 0.5f)
     {
-        g.drawFittedText ("Typical tempo\n" + MelodyRipperProcessor::getGenreTempoText (genreBox.getSelectedItemIndex()),
-                          200, 192, 120, 40, juce::Justification::centredLeft, 3);
-    }
-    else if (paramValue (processor, "source") < 0.5f)
-    {
-        g.setColour (theme.accent.withAlpha (0.8f));
-        g.drawFittedText ("Chords follow what you play. Set CHORDS FROM to Progression to use these cards.",
-                          36, 244, 880, 16, juce::Justification::centredLeft, 1);
+        g.setFont (juce::Font (juce::FontOptions (11.5f)));
+        g.setColour (theme.accent.withAlpha (0.85f));
+        g.drawFittedText ("Chords follow what you play. Set CHORDS FROM to Progression to edit these cards.",
+                          36, 248, 680, 16, juce::Justification::centredLeft, 1);
     }
 
     // footer
     g.setFont (juce::Font (juce::FontOptions (12.5f)));
     g.setColour (theme.accent);
-    g.drawText (statusText, 400, 628, 540, 30, juce::Justification::centredLeft);
+    g.setFont (juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
+    g.setColour (juce::Colours::white.withAlpha (0.5f));
+    g.drawText ("LOOP TIMING", 660, 630, 86, 34, juce::Justification::centredRight);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
     g.setColour (juce::Colours::white.withAlpha (0.38f));
+    if (statusText.isNotEmpty())
+    {
+        g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+        g.setColour (theme.accent);
+        g.drawText (statusText, 20, 668, 920, 18, juce::Justification::centredLeft);
+    }
+    else
     g.drawText ("Click: add note   Drag: move   Drag right edge: resize   Right-click or double-click: delete   "
-                "Wheel: scroll   Shift+wheel: sideways   Ctrl+wheel: zoom",
-                20, 662, 920, 20, juce::Justification::centredLeft);
+                "Wheel: scroll   Shift+wheel: sideways   Ctrl+wheel: zoom   Arrow button on a bar: re-roll just that bar",
+                20, 668, 920, 18, juce::Justification::centredLeft);
 }
 
 void MelodyRipperEditor::resized()
@@ -1216,34 +1580,43 @@ void MelodyRipperEditor::resized()
     place (outputBox, 150);
 
     // melody panel
-    mlibBox.setBounds (36, 152, 260, 26);
-    generateBtn.setBounds (36, 196, 150, 32);
-    int kx = 330;
-    for (auto* s : { &densitySl, &leapSl, &gateSl, &swingSl, &lowOctSl, &rangeSl })
+    mlibBox.setBounds (36, 152, 196, 26);
+    instrumentBox.setBounds (242, 152, 128, 26);
+    wheel.setBounds (32, 184, 76, 80);
+    generateBtn.setBounds (114, 190, 256, 26);
+    complexBox.setBounds (114, 234, 122, 26);
+    soundBox.setBounds (246, 234, 124, 26);
+    int kx = 390;
+    for (auto* s2 : { &densitySl, &leapSl, &gateSl, &swingSl, &lowOctSl, &rangeSl })
     {
-        s->setBounds (kx, 126, 92, 112);
-        kx += 98;
+        s2->setBounds (kx, 128, 90, 112);
+        kx += 90;
     }
+    volumeSl.setBounds (450, 648, 190, 18);
 
     // chords panel
-    levelBox.setBounds (36, 152, 170, 26);
-    pickBox.setBounds (220, 152, 260, 26);
-    chordsBox.setBounds (494, 152, 70, 26);
-    barsBox.setBounds (578, 152, 90, 26);
-    newProgBtn.setBounds (684, 152, 150, 26);
+    levelBox.setBounds (36, 152, 140, 26);
+    pickBox.setBounds (186, 152, 210, 26);
+    chordsBox.setBounds (406, 152, 60, 26);
+    barsBox.setBounds (476, 152, 80, 26);
+    newProgBtn.setBounds (566, 152, 120, 26);
+    strumDirBox.setBounds (704, 152, 222, 26);
+    strumSl.setBounds (732, 176, 92, 76);
+    humSl.setBounds (832, 176, 92, 76);
     for (int i = 0; i < 8; ++i)
     {
-        const int cx = 36 + i * 112;
-        chordRoot[(size_t) i].setBounds (cx, 192, 104, 24);
-        chordType[(size_t) i].setBounds (cx, 220, 104, 24);
+        const int cx = 36 + i * 86;
+        chordRoot[(size_t) i].setBounds (cx, 192, 80, 24);
+        chordType[(size_t) i].setBounds (cx, 220, 80, 24);
     }
 
-    rollMelody.setBounds (20, 270, 920, 350);
-    rollChords.setBounds (20, 270, 920, 350);
+    rollMelody.setBounds (20, 278, 920, 346);
+    rollChords.setBounds (20, 278, 920, 346);
 
-    dragMelody.setBounds (20, 628, 190, 30);
-    dragChords.setBounds (20, 628, 190, 30);
-    saveMelodyBtn.setBounds (220, 628, 160, 30);
-    saveChordsBtn.setBounds (220, 628, 160, 30);
+    dragMelody.setBounds (20, 630, 250, 34);
+    dragChords.setBounds (20, 630, 250, 34);
+    saveMelodyBtn.setBounds (280, 630, 150, 34);
+    saveChordsBtn.setBounds (280, 630, 150, 34);
+    timingBox.setBounds (752, 632, 188, 30);
 }
 
