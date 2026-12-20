@@ -30,6 +30,14 @@ static Finish current = finishes()[0];
 const Finish& finish() { return current; }
 void setFinish (const Finish& f) { current = f; }
 
+Finish rotated (const Finish& f, float shift, float sat)
+{
+    auto r = [&] (Colour c) { return c.withRotatedHue (shift).withMultipliedSaturation (sat); };
+    Finish o = f;
+    o.hi = r (f.hi); o.lo = r (f.lo); o.deep = r (f.deep); o.pale = r (f.pale); o.accent = r (f.accent); o.melody = r (f.melody);
+    return o;
+}
+
 Finish tinted (const Finish& f, int level)
 {
     if (level <= 0) return f;
@@ -45,6 +53,7 @@ Finish tinted (const Finish& f, int level)
     Finish o = f;
     o.hi = grey (f.hi, panel[i], dark[i]); o.lo = grey (f.lo, panel[i], dark[i]); o.deep = grey (f.deep, panel[i], 0);
     o.pale = grey (f.pale, mark[i] * 0.6f, 0); o.accent = grey (f.accent, mark[i], 0); o.melody = grey (f.melody, mark[i], 0);
+    if (i < 3) { o.lo = o.lo.withRotatedHue (0.045f); o.deep = o.deep.withRotatedHue (0.025f); }      // a little drift of hue from light to shade, so the panels have a gradient to them
     return o;
 }
 

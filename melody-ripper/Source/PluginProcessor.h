@@ -125,12 +125,12 @@ private:
     struct Memento { std::vector<std::pair<juce::String, float>> params; Model model; };
 
     int scaleMaskNow() const;
-    std::array<int, 20> partSig() const;             // safe on the audio thread
+    std::array<int, 24> partSig() const;             // safe on the audio thread
     int keyShift() const { const int k = param ("key"); return k > 6 ? k - 12 : k; }
     bool scaleIsMinor() const { return theory::isMinorMask (scaleMaskNow()); }
     GenSettings settings() const;
     std::array<int, 5> progSig() const;
-    std::array<int, 20> melSig() const;
+    std::array<int, 24> melSig() const;
     void syncSigs() { lastProg = progSig(); lastMel = melSig(); lastKey = param ("key"); }
     void pickProgression();
     void fillByFlow (std::vector<Slot>&, juce::Random&, bool minorKey, bool onlyUnlocked) const;
@@ -145,7 +145,7 @@ private:
     Model model;
     Clip clip;
     std::array<int, 5> lastProg {};
-    std::array<int, 20> lastMel {};
+    std::array<int, 24> lastMel {};
     int lastKey = 0;
     std::vector<Memento> undoStack, redoStack;
     std::atomic<int> version { 0 };
@@ -158,7 +158,7 @@ private:
     // ---- audio thread only ----
     Clip playing, liveClip;
     int playingVersion = -1;
-    std::array<int, 20> liveSig {};
+    std::array<int, 24> liveSig {};
     bool livePublishPending = false;
     std::array<bool, 128> held {};
     int heldCount = 0;
@@ -179,7 +179,7 @@ private:
     void buildLiveClip();
 
     std::vector<std::pair<const char*, std::atomic<float>*>> raw;
-    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {}, *voicingP {}, *bassSeedP {};
+    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {}, *voicingP {}, *bassSeedP {}, *strumP {}, *chumanP {}, *driveP {};
     std::array<std::atomic<float>*, 3> levelP {};
     std::array<std::atomic<float>*, 15> genP {};
 

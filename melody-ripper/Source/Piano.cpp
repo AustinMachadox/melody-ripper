@@ -36,6 +36,9 @@ std::shared_ptr<const Piano> Piano::get()
     load ("p", 24, 108, piano->notes);
     load ("f", 26, 52, piano->finger);
     load ("u", 26, 52, piano->upright);
+    load ("s", 40, 83, piano->steel);
+    load ("e", 37, 86, piano->electricSoft);
+    load ("h", 37, 86, piano->electricHard);
     shared = piano;
     return piano;
 }

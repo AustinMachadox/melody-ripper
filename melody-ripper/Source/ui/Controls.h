@@ -143,17 +143,19 @@ struct Tiles : Control
 {
     explicit Tiles (MelodyRipperProcessor& p) : proc (p) {}
     void paint (juce::Graphics&) override;
-    void mouseMove (const juce::MouseEvent& e) override { const int i = at (e.x); if (i != hot) { hot = i; repaint(); } }
+    void mouseMove (const juce::MouseEvent& e) override { const int i = at (e.x, e.y); if (i != hot) { hot = i; repaint(); } }
     void mouseExit (const juce::MouseEvent&) override { hot = -1; repaint(); }
     void mouseUp (const juce::MouseEvent&) override;
     juce::String hint() const override;
-    static const int order[12];
+    static const int order[16];
     bool popup = false;                         // drawn as a card that opens over the roll
     std::function<void()> onPicked;
 private:
     bool bass() const { return ! proc.hears (MelodyRipperProcessor::Chords) && proc.hears (MelodyRipperProcessor::Bass); }        // a bass has its own ways of playing
-    int count() const { return bass() ? bassFeels().size() : 12; }
-    int at (int x) const { return juce::jlimit (0, count() - 1, x * count() / juce::jmax (1, getWidth())); }
+    int count() const { return bass() ? bassFeels().size() : 16; }
+    int rows() const { return bass() ? 1 : 2; }
+    int cols() const { return (count() + rows() - 1) / rows(); }
+    int at (int x, int y) const { const int c = juce::jlimit (0, cols() - 1, x * cols() / juce::jmax (1, getWidth())), r = juce::jlimit (0, rows() - 1, y * rows() / juce::jmax (1, getHeight())); return juce::jlimit (0, count() - 1, r * cols() + c); }
     MelodyRipperProcessor& proc;
     int hot = -1;
 };

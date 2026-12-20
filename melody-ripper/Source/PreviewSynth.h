@@ -9,9 +9,9 @@
 class PreviewSynth
 {
 public:
-    enum Sound { Off, Electric, Pluck, Bells, Pad, Grand, Warm, Lead, Bass, Finger, Upright, Sub, Guitar, numSounds };
+    enum Sound { Off, Electric, Pluck, Bells, Pad, Grand, Warm, Lead, Bass, Finger, Upright, Sub, Guitar, SteelGtr, ElecGtr, numSounds };
     static bool isBass (int s) { return s >= Bass && s <= Sub; }
-    struct Shape { float tone = 0.8f, bloom = 0.0f, space = 0.25f; };
+    struct Shape { float tone = 0.8f, bloom = 0.0f, space = 0.25f, drive = 0.0f; };
 
     std::atomic<const Piano*> piano { nullptr };       // null until the recordings are decoded
 
@@ -94,6 +94,8 @@ private:
         if (kind == Grand && (p == nullptr || p->notes.empty())) kind = Electric;      // still loading
 
         if ((kind == Finger || kind == Upright) && (p == nullptr || p->finger.empty() || p->upright.empty())) kind = Bass;
+        if (kind == SteelGtr && (p == nullptr || p->steel.empty())) kind = Guitar;                 // still loading: the modelled string stands in
+        if (kind == ElecGtr && (p == nullptr || p->electricSoft.empty() || p->electricHard.empty())) kind = Guitar;
         const double inc = 440.0 * std::pow (2.0, (note - 69) / 12.0) / sr;
         if (ch == 2)                                                                   // one string: a new note takes over from the last
             for (auto& v : voices)
@@ -134,9 +136,10 @@ private:
             for (int i = 0; i < n; ++i) pick->ks[(size_t) i] /= peak;
             pick->env = 1.0f; pick->vel = vel;
         }
-        if (kind == Grand || kind == Finger || kind == Upright)
+        if (kind == Grand || kind == Finger || kind == Upright || kind == SteelGtr || kind == ElecGtr)
         {
-            pick->rec = Piano::nearest (kind == Grand ? p->notes : kind == Finger ? p->finger : p->upright, note);
+            const auto& set = kind == Grand ? p->notes : kind == Finger ? p->finger : kind == Upright ? p->upright : kind == SteelGtr ? p->steel : vel < 0.62f ? p->electricSoft : p->electricHard;
+            pick->rec = Piano::nearest (set, note);
             pick->speed = std::pow (2.0, (note - pick->rec->note) / 12.0) * Piano::rate / sr;
             pick->env = 1.0f;
         }
@@ -155,11 +158,12 @@ private:
     void renderPiano (Voice& v, float* L, float* R, int num)
     {
         const float dt = (float) (1.0 / sr);
-        const bool bass = v.kind != Grand;
-        const float release = v.choke ? 0.012f : bass ? 0.07f + shape.bloom * 0.3f : v.note > 88 ? 0.8f : 0.22f + shape.bloom * 0.8f;
+        const bool guitar = v.kind == SteelGtr || v.kind == ElecGtr;
+        const bool bass = v.kind == Finger || v.kind == Upright;
+        const float release = v.choke ? 0.012f : guitar ? 0.14f + shape.bloom * 0.6f : bass ? 0.07f + shape.bloom * 0.3f : v.note > 88 ? 0.8f : 0.22f + shape.bloom * 0.8f;
         const float relMul = std::exp (-dt / release);
-        const float gain = (bass ? (v.kind == Finger ? 1.15f : 1.6f) : 1.35f) * (0.30f + 0.70f * v.vel);
-        const float cut = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * (bass ? 700.0f + 3600.0f * v.vel : 1800.0f + 15000.0f * v.vel) * dt);   // softer touch, softer tone
+        const float gain = (guitar ? (v.kind == ElecGtr ? 0.65f : 0.6f) : bass ? (v.kind == Finger ? 1.15f : 1.6f) : 1.35f) * (guitar ? 0.45f + 0.55f * v.vel : 0.30f + 0.70f * v.vel);
+        const float cut = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * (guitar ? 2600.0f + 9000.0f * v.vel : bass ? 700.0f + 3600.0f * v.vel : 1800.0f + 15000.0f * v.vel) * dt);   // softer touch, softer tone
         const float rise = shape.bloom * shape.bloom * 0.9f, ease = easing(), want = levels[part (v)];
         float lev = levelNow[part (v)];
         for (int i = 0; i < num; ++i)
@@ -331,7 +335,7 @@ private:
         {
             low[0] += cut * (L[i] - low[0]); L[i] = low[0];
             if (R) { low[1] += cut * (R[i] - low[1]); R[i] = low[1]; }
-            if (split) { auto& d = lowEnd[(size_t) (from + i)]; lowTone += cut * (d - lowTone); d = std::tanh (lowTone * 1.15f) * level; }
+            if (split) { auto& d = lowEnd[(size_t) (from + i)]; lowTone += cut * (d - lowTone); d = std::tanh (lowTone * (1.15f + shape.drive * 5.0f)) * level / (1.0f + shape.drive * 0.9f); }
             level += 0.002f * (volume - level);
             L[i] = std::tanh (L[i] * drive) * level;
             if (R) R[i] = std::tanh (R[i] * drive) * level;

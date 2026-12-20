@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+- Tweak drawer now has tabs: Chords, Melody, Bass, Settings (colour, tone, bloom, space, volume).
+- Strum is now two knobs on the main screen: Strum amount and Humanize. They work on top of any chord rhythm.
+- New genre chord rhythms: Reggaeton, Bossa nova, Country, Funk, Travis picking. The rhythm picker is a small box that opens a two-row pop-up.
+- Melody has its own page when soloed: no chords on screen, just melody options.
+- Select works inside one lane only. Copy and Paste buttons, Ctrl+C / Ctrl+V, and Shift-drag to select.
+- Bass Drive knob.
+- Main Spin and the three part Spin buttons are smaller and squarer.
+- Piano roll has its own partner colour with a gradient; changeable in Settings. Calmer window colours.
+- Guitar: recorded steel-string (Martin HD28) and electric (Epiphone Emily), both CC0, plus modelled nylon. See Assets/LICENSE-guitars.txt.
+
 ## 1.1.0
 - Less colour: "How much colour" (Full, Balanced, Minimal, None) in the Tweak drawer. Balanced is the new default and keeps the colour for notes, buttons and lettering. Each genre can also be given its own colour.
 - Spin melody, Spin chords and Spin bass: three buttons under the lanes that spin one part and leave the others alone. The dice still spins everything.

@@ -7,7 +7,7 @@ class Roll : public Control
 {
 public:
     static constexpr int gutter = 44, header = 36;
-    explicit Roll (MelodyRipperProcessor& p) : proc (p) {}
+    explicit Roll (MelodyRipperProcessor& p) : proc (p) { setWantsKeyboardFocus (true); setMouseClickGrabsKeyboardFocus (false); }
     void update (const View&, bool spinChords, bool spinMelody);
     bool tick (float dt);
     void setPlayhead (bool on, double beat);
@@ -19,10 +19,13 @@ public:
     void zoomFit();
     bool zoomed() const { return vSpan > 0.0; }
     void setSelectMode (bool on) { selMode = on; if (! on) { selA = selB = -1; if (onSelection) onSelection(); } ghost = {}; repaint(); }
-    void selectBars (int a, int b) { selA = a; selB = b; repaint(); }
+    void selectBars (int lane, int a, int b) { selLane = lane; selA = a; selB = b; repaint(); }
     bool selectMode() const { return selMode; }
     bool hasSelection() const { return selA >= 0; }
-    bool copyForward();                                     // the selected bars, copied into the bars that follow
+    bool copyBars();                                        // remember the selected bars, in the lane they were picked in
+    bool pasteBars();                                       // put them down starting at the selected bar
+    bool hasCopy() const { return board.lane >= 0; }
+    bool keyPressed (const juce::KeyPress&) override;
     std::function<void()> onSelection;
     std::function<void (const juce::String&)> onSay;
 
@@ -108,7 +111,13 @@ private:
     double grabBeat = 0, startBeat = 0, lastLength = 0.5;
     juce::uint32 lastWheel = 0;
     double vStart = 0, vSpan = 0;                  // the part of the clip in view; a span of 0 shows all of it
-    int selA = -1, selB = -1; bool selMode = false, selDrag = false;     // selected bars, first to last
+    int selA = -1, selB = -1, selLane = 0; bool selMode = false, selDrag = false;     // selected bars, first to last, in one lane
+    struct Board { int lane = -1, bars = 0; std::vector<Note> notes; struct Chord { int semi = 0, type = 0; bool ok = false; std::vector<int> voicing; std::vector<Note> hand; }; std::vector<Chord> chords; std::vector<int> roots; } board;
+    int laneAt (float y) const { for (int i = 0; i < 3; ++i) if (open (i) && y >= laneTop (i) && y < laneTop (i) + laneHeight (i)) return i; return -1; }
+    look::Finish own; bool useOwn = false;
+public:
+    void setOwnColours (bool on, const look::Finish& f) { useOwn = on; own = f; bedDirty = dirty = true; repaint(); }
+private:
     int hotLow = -1; bool hotEnd = false;
     bool handBass = false, atEnd = false;                    // which lane is being edited, and whether by the end of a note
     std::vector<Note> hand; int handAt = -1;

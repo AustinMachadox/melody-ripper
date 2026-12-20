@@ -72,12 +72,12 @@ static void drawSpark (juce::Graphics& g, juce::Point<float> c, float r, juce::C
 }
 
 // The extras drawn over the Spin button: a flash that sweeps across, two dice that tumble, sparks that fly out.
-static void paintFun (juce::Graphics& g, juce::Rectangle<float> r, float t, int seed, juce::Colour col, float radius)
+static void paintFun (juce::Graphics& g, juce::Rectangle<float> r, float t, int seed, juce::Colour col, float radius, bool stacked = false)
 {
     const bool moving = t < 1.0f;
     const auto ink = inkOn (col);
-    const float ds = juce::jmin (r.getHeight() * 0.40f, 40.0f);
-    const float cy = r.getCentreY();
+    const float ds = stacked ? juce::jmin (r.getHeight() * 0.25f, 30.0f) : juce::jmin (r.getHeight() * 0.40f, 40.0f);
+    const float cy = stacked ? r.getY() + r.getHeight() * 0.30f : r.getCentreY();
 
     if (moving)
     {
@@ -91,7 +91,7 @@ static void paintFun (juce::Graphics& g, juce::Rectangle<float> r, float t, int 
     }
 
     // dice
-    const float cxL = r.getX() + 38.0f + ds * 0.5f;
+    const float cxL = stacked ? r.getCentreX() - ds * 0.525f : r.getX() + 38.0f + ds * 0.5f;
     for (int d = 0; d < 2; ++d)
     {
         const float ph = moving ? t : 1.0f;
@@ -135,16 +135,23 @@ void Dome::paint (juce::Graphics& g)
     g.setColour (inkOn (col).withAlpha (live ? 1.0f : 0.35f));
     if (! live) g.setColour (juce::Colours::white.withAlpha (0.30f));
     auto face = r.translated (0, down || on ? 1.0f : 0.0f);
-    if (fun && live) { paintFun (g, face, burst, seed, col, juce::jmin (radius, r.getHeight() / 2)); face.removeFromLeft (118.0f); g.setColour (inkOn (col)); }
+    if (fun && live)
+    {
+        const bool stacked = r.getWidth() < 200.0f;
+        paintFun (g, face, burst, seed, col, juce::jmin (radius, r.getHeight() / 2), stacked);
+        if (stacked) face.removeFromTop (face.getHeight() * 0.48f); else face.removeFromLeft (118.0f);
+        g.setColour (inkOn (col));
+    }
     if (icon != Icon::None) { drawIcon (g, icon, face, on); return; }
     g.setFont (display (fontSize));
     auto lines = juce::StringArray::fromLines (label);
     const float lh = fontSize * 1.02f;
     if (sub.isNotEmpty())
     {
-        g.drawText (label, face.withTrimmedBottom (30), J::centred);
-        g.setFont (text (15.5f)); g.setColour (inkOn (col).withAlpha (0.78f));
-        g.drawText (sub, face.withTop (face.getBottom() - 34).withTrimmedBottom (10), J::centred);
+        const bool narrow = face.getWidth() < 200.0f;
+        g.drawText (label, face.withTrimmedBottom (narrow ? 20 : 30), J::centred);
+        g.setFont (text (narrow ? 12.5f : 15.5f)); g.setColour (inkOn (col).withAlpha (0.78f));
+        g.drawText (sub, narrow ? face.withTop (face.getBottom() - 22).withTrimmedBottom (4) : face.withTop (face.getBottom() - 34).withTrimmedBottom (10), J::centred);
         return;
     }
     auto box = face.withSizeKeepingCentre (face.getWidth(), lh * (float) lines.size());
@@ -409,19 +416,20 @@ void Mixer::paint (juce::Graphics& g)
     }
 }
 
-const int Tiles::order[12] = { 0, 1, 10, 2, 3, 4, 5, 6, 8, 7, 9, 11 };
+const int Tiles::order[16] = { 0, 10, 2, 3, 4, 5, 6, 8, 7, 9, 11, 12, 13, 14, 15, 16 };      // Strum is a pair of knobs now, so it has no tile
 juce::String Tiles::hint() const
 {
     static const char* h[] = { "Hold each chord", "Strum the notes, low to high", "Repeat the chord in time", "Play between the beats", "Short hits", "The 3-3-2 bounce",
-                               "One note at a time, climbing", "One note at a time, up then down", "One note at a time, falling", "Rolling between low and high notes", "Guitar strumming, down and up", "One note at a time, in a surprising order" };
+                               "One note at a time, climbing", "One note at a time, up then down", "One note at a time, falling", "Rolling between low and high notes", "Guitar strumming, down and up", "One note at a time, in a surprising order",
+                               "Reggaeton: the dembow stabs", "Bossa nova comping", "Country: the bass note, then the chord", "Funk: tight sixteenth stabs", "Travis picking: a steady bass under a rolling top" };
     static const char* b[] = { "The line a bass player would choose for this genre", "One long note per chord", "Root, then fifth", "Root and octave", "Steady eighths", "Between the beats", "The 3-3-2 bounce", "A step on every beat", "Slides between notes" };
     if (bass()) return hot >= 0 ? b[juce::jmin (hot, 8)] : "How the bass is played";
     return hot >= 0 ? h[order[hot]] : "How the chords are played";
 }
 void Tiles::mouseUp (const juce::MouseEvent& e)
 {
-    if (bass()) proc.choose ("bassfeel", at (e.x));
-    else        proc.choose ("chordstyle", order[at (e.x)]);
+    if (bass()) proc.choose ("bassfeel", at (e.x, e.y));
+    else        proc.choose ("chordstyle", order[at (e.x, e.y)]);
     if (! proc.hostPlaying.load() && ! proc.running.load()) proc.previewOn = true;
     repaint();
     if (onPicked) onPicked();
@@ -435,7 +443,7 @@ void Tiles::paint (juce::Graphics& g)
         g.setColour (finish().deep); g.fillRoundedRectangle (card, 10.0f);
         g.setColour (finish().accent.withAlpha (0.6f)); g.drawRoundedRectangle (card, 10.0f, 1.6f);
     }
-    const float w = (float) getWidth() / (float) count(), h = (float) getHeight();
+    const float w = (float) getWidth() / (float) cols(), h = (float) getHeight() / (float) rows();
     const bool low = bass();
     const int now = proc.param (low ? "bassfeel" : "chordstyle");
     static Clip clip;                                        // message thread only
@@ -443,7 +451,8 @@ void Tiles::paint (juce::Graphics& g)
     {
         const int id = low ? i : order[i];
         const bool on = id == now;
-        const auto r = juce::Rectangle<float> ((float) i * w, 0, w, h - 20).reduced (4, 4);
+        const float cx = (float) (i % cols()) * w, cy = (float) (i / cols()) * h;
+        const auto r = juce::Rectangle<float> (cx, cy, w, h - 20).reduced (4, 4);
         if (on) dome (g, r, 6, finish().accent, 0, 0);
         else slotField (g, r, 6, i == hot);
 
@@ -463,7 +472,7 @@ void Tiles::paint (juce::Graphics& g)
             g.fillRoundedRectangle (x, y, juce::jmin (pic.getRight() - x, juce::jmax (1.8f, (float) n.length / 4.0f * pic.getWidth() - 0.9f)), 3.4f, 1.1f);
         }
         g.setColour (finish().pale.withAlpha (on ? 1.0f : 0.84f)); g.setFont (on ? bold (13) : text (13));
-        g.drawText (low ? bassFeels()[i] : chordStyles()[id], juce::Rectangle<float> ((float) i * w, h - 19, w, 18), J::centred);
+        g.drawText (low ? bassFeels()[i] : chordStyles()[id], juce::Rectangle<float> (cx, cy + h - 19, w, 18), J::centred);
     }
 }
 

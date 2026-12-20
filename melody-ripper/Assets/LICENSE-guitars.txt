@@ -1,0 +1,7 @@
+Steel-string acoustic guitar: 2017 Martin HD28 Vintage Series, sampled by Jeff Learman for the Discord SFZ GM bank.
+https://github.com/sfzinstruments/Discord-SFZ-GM-Bank  License: Creative Commons CC0 1.0
+
+Electric guitar: Epiphone Emily the Strange with flatwound strings, played and mapped by D. Smolken, Karoryfer Samples.
+https://github.com/sfzinstruments/karoryfer.emilyguitar  License: Creative Commons CC0 1.0
+
+The samples were converted to mono Ogg Vorbis and their loudness evened out. Nothing else was changed.

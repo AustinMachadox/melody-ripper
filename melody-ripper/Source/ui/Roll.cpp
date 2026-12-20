@@ -1,4 +1,7 @@
 #include "Roll.h"
+#include <map>
+#include <set>
+#include <optional>
 #include <cmath>
 using namespace look;
 using J = juce::Justification;
@@ -10,7 +13,7 @@ std::array<float, 3> Roll::wantShare() const
 {
     switch (proc.parts())
     {
-        case Parts::Melody:                 return { 0.62f, 0.38f, 0 };       // the chords stay in view, quietly, to write against
+        case Parts::Melody:                 return { 1.0f, 0, 0 };            // the melody has the page to itself
         case Parts::Chords | Parts::Melody: return { 0.47f, 0.53f, 0 };
         case Parts::Bass:                   return { 0, 0, 1 };
         case Parts::Chords | Parts::Bass:   return { 0, 0.60f, 0.40f };
@@ -392,9 +395,13 @@ void Roll::drawNotes (juce::Graphics& g)
     inside (0, 0, [&] { if (rollM < 1) drawMelody (g, oldNotes, rollM); drawMelody (g, notes, rollM); });
 }
 
+namespace { struct ScopedFinish { look::Finish saved; explicit ScopedFinish (const look::Finish& f) : saved (look::finish()) { look::setFinish (f); } ~ScopedFinish() { look::setFinish (saved); } }; }
+
 void Roll::paint (juce::Graphics& g)
 {
     begin (*this);
+    std::optional<ScopedFinish> own_;
+    if (useOwn) own_.emplace (own);
     const float s = scaleOf (g);
     const int w = juce::roundToInt ((float) getWidth() * s), h = juce::roundToInt ((float) getHeight() * s);
     auto onto = [&] (juce::Image& i, auto&& draw)
@@ -429,12 +436,11 @@ void Roll::paint (juce::Graphics& g)
     if (selA >= 0)                                      // the bars picked to copy
     {
         const float x1 = xAt (juce::jmin (selA, selB) * 4.0), x2 = xAt ((juce::jmax (selA, selB) + 1) * 4.0);
-        for (int i = 0; i < 3; ++i)
+        if (open (selLane))
         {
-            if (! open (i)) continue;
-            const juce::Rectangle<float> band (x1, laneTop (i) + (float) header, x2 - x1, laneHeight (i) - (float) header);
-            g.setColour (finish().accent.withAlpha (0.20f)); g.fillRect (band);
-            g.setColour (finish().pale.withAlpha (0.85f)); g.drawRect (band, 1.6f);
+            const juce::Rectangle<float> band (x1, laneTop (selLane) + (float) header, x2 - x1, laneHeight (selLane) - (float) header);
+            g.setColour (finish().accent.withAlpha (0.22f)); g.fillRect (band);
+            g.setColour (finish().pale.withAlpha (0.9f)); g.drawRect (band, 1.6f);
         }
     }
 
@@ -671,9 +677,10 @@ void Roll::eraseAt (juce::Point<float> p)
 
 void Roll::mouseDown (const juce::MouseEvent& e)
 {
-    if (selMode)
+    if (selMode || e.mods.isShiftDown())                 // shift-drag picks bars without the Select button
     {
-        if (e.position.x >= (float) gutter) { selDrag = true; selA = selB = barAt (e.position.x); if (onSelection) onSelection(); repaint(); }
+        const int ln = laneAt (e.position.y);
+        if (e.position.x >= (float) gutter && ln >= 0) { selDrag = true; selLane = ln; selA = selB = barAt (e.position.x); grabKeyboardFocus(); if (onSelection) onSelection(); repaint(); }
         return;
     }
     if (view.live) return;
@@ -842,48 +849,87 @@ void Roll::zoomBy (double factor)
 
 void Roll::zoomFit() { vSpan = 0.0; vStart = 0.0; bedDirty = dirty = true; repaint(); }
 
-bool Roll::copyForward()
+bool Roll::copyBars()
 {
-    if (selA < 0 || view.live) return false;
-    const int bars = (int) std::ceil (view.clip.beats / 4.0 - 1e-6);
-    const int a = juce::jmin (selA, selB), b = juce::jmax (selA, selB), dst = b + 1;
-    if (dst >= bars) { if (onSay) onSay ("That is the last bar. Add a chord with the + button to make room, then copy again"); return false; }
-    const int n = juce::jmin (b - a + 1, bars - dst);
-    proc.pushUndo();
-
-    // the chords: each bar takes the chord, and the hand-placed notes, of the bar it copies
-    if (open (1) || proc.hears (Parts::Chords))
+    if (selA < 0) return false;
+    const int a = juce::jmin (selA, selB), b = juce::jmax (selA, selB), n = b - a + 1;
+    board = {}; board.lane = selLane; board.bars = n;
+    const double from = a * 4.0, to = (b + 1) * 4.0;
+    auto take = [&] (const std::vector<Note>& set) { for (const auto& nt : set) if (nt.start >= from - 1e-6 && nt.start < to - 1e-6) { Note c = nt; c.start -= from; board.notes.push_back (c); } };
+    if (selLane == 0) take (notes);
+    else if (selLane == 2) { take (low); for (int k = 0; k < n; ++k) { const int sl = slotAt ((a + k) * 4.0 + 0.01); board.roots.push_back (sl >= 0 && sl < view.clip.numProg ? view.clip.prog[(size_t) sl].root : 0); } }
+    else
         for (int k = 0; k < n; ++k)
         {
-            const int from = slotAt ((a + k) * 4.0 + 0.01), to = slotAt ((dst + k) * 4.0 + 0.01);
-            if (from == to || from >= (int) view.slots.size() || to >= (int) view.slots.size()) continue;
-            const auto& src = view.slots[(size_t) from];
-            if (src.beats > 4.01 || view.slots[(size_t) to].beats > 4.01) continue;               // only one-bar chords can be copied bar for bar
-            proc.setSlotChord (to, src.semi, src.type, false);
-            proc.resetVoicing (to);
-            if (! src.voicing.empty()) proc.setVoicing (to, src.voicing);
-            if (! src.chordHand.empty()) proc.setHand (to, false, src.chordHand);
-            if (! src.bassHand.empty() || src.bassByHand) proc.setHand (to, true, src.bassHand);
+            Board::Chord c; const int sl = slotAt ((a + k) * 4.0 + 0.01);
+            if (sl >= 0 && sl < (int) view.slots.size() && view.slots[(size_t) sl].beats <= 4.01)
+            { const auto& s = view.slots[(size_t) sl]; c.ok = true; c.semi = s.semi; c.type = s.type; c.voicing = s.voicing; c.hand = s.chordHand; }
+            board.chords.push_back (c);
         }
+    static const char* names[] = { "melody", "chords", "bass" };
+    if (onSay) onSay ("Copied " + juce::String (n) + (n == 1 ? " bar of " : " bars of ") + names[selLane] + ". Pick a bar and press Paste");
+    if (onSelection) onSelection();
+    return true;
+}
 
-    // the melody
-    if (open (0))
+bool Roll::pasteBars()
+{
+    if (board.lane < 0 || view.live) return false;
+    const int bars = (int) std::ceil (view.clip.beats / 4.0 - 1e-6);
+    const int dst = selA >= 0 ? juce::jmin (selA, selB) : 0;
+    const int n = juce::jmin (board.bars, bars - dst);
+    if (n <= 0) { if (onSay) onSay ("There is no room there. Pick an earlier bar"); return false; }
+    proc.pushUndo();
+    if (board.lane == 1)
+    {
+        for (int k = 0; k < n; ++k)
+        {
+            const int to = slotAt ((dst + k) * 4.0 + 0.01);
+            if (to < 0 || to >= (int) view.slots.size() || view.slots[(size_t) to].beats > 4.01 || ! board.chords[(size_t) k].ok) continue;
+            const auto& c = board.chords[(size_t) k];
+            proc.setSlotChord (to, c.semi, c.type, false);
+            proc.resetVoicing (to);
+            if (! c.voicing.empty()) proc.setVoicing (to, c.voicing);
+            if (! c.hand.empty()) proc.setHand (to, false, c.hand);
+        }
+    }
+    else if (board.lane == 2)
+    {
+        std::map<int, std::vector<Note>> perSlot; std::set<int> skipped;
+        for (int k = 0; k < n; ++k)
+        {
+            const int to = slotAt ((dst + k) * 4.0 + 0.01);
+            if (to < 0 || to >= (int) view.slots.size() || view.slots[(size_t) to].beats > 4.01) continue;
+            perSlot[to];
+            const int dstRoot = view.clip.prog[(size_t) to].root;
+            int shift = ((dstRoot - board.roots[(size_t) k]) % 12 + 18) % 12 - 6;
+            for (const auto& nt : board.notes)
+                if (nt.start >= k * 4.0 - 1e-6 && nt.start < (k + 1) * 4.0 - 1e-6)
+                { Note c = nt; c.start = nt.start - k * 4.0; c.pitch = juce::jlimit (24, 60, nt.pitch + shift); perSlot[to].push_back (c); }
+        }
+        for (auto& kv : perSlot) if (! kv.second.empty()) proc.setHand (kv.first, true, kv.second);
+    }
+    else
     {
         std::vector<Note> out;
         for (const auto& nt : notes) if (nt.start < dst * 4.0 - 1e-6 || nt.start >= (dst + n) * 4.0 - 1e-6) out.push_back (nt);
-        const double shift = (dst - a) * 4.0;
-        for (const auto& nt : notes)
-            if (nt.start >= a * 4.0 - 1e-6 && nt.start < (a + n) * 4.0 - 1e-6)
-            {
-                Note c = nt; c.start += shift; c.length = juce::jmin (c.length, view.clip.beats - c.start);
-                if (c.length > 0.02 && (int) out.size() < maxMelody) out.push_back (c);
-            }
+        for (const auto& nt : board.notes)
+            if (nt.start < n * 4.0 - 1e-6) { Note c = nt; c.start += dst * 4.0; c.length = juce::jmin (c.length, view.clip.beats - c.start); if (c.length > 0.02 && (int) out.size() < maxMelody) out.push_back (c); }
         std::stable_sort (out.begin(), out.end(), [] (const Note& x, const Note& y) { return x.start < y.start; });
         proc.setMelody (out);
     }
-    selA = dst; selB = dst + n - 1;                       // the copy is now the selection, so another press carries on
+    selLane = board.lane;
+    selA = juce::jmin (bars - 1, dst + n); selB = selA;           // ready for the next paste, one bar on
     if (onSelection) onSelection();
-    if (onSay) onSay (n == 1 ? "Copied into the next bar" : "Copied into the next " + juce::String (n) + " bars");
+    if (onSay) onSay ("Pasted");
     repaint();
     return true;
+}
+
+bool Roll::keyPressed (const juce::KeyPress& k)
+{
+    if (! (k.getModifiers().isCommandDown() || k.getModifiers().isCtrlDown())) return false;
+    if (k.getKeyCode() == 'C' || k.getKeyCode() == 'c') return copyBars();
+    if (k.getKeyCode() == 'V' || k.getKeyCode() == 'v') return pasteBars();
+    return false;
 }

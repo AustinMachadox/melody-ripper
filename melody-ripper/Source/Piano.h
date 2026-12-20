@@ -8,6 +8,7 @@ struct PianoNote { int note = 0; int frames = 0; std::vector<short> lr; };
 struct Piano
 {
     std::vector<PianoNote> notes, finger, upright;         // the two basses are recordings too
+    std::vector<PianoNote> steel, electricSoft, electricHard;   // a Martin acoustic, and an electric played softly and hard
     const PianoNote* nearest (int note) const { return nearest (notes, note); }
     static const PianoNote* nearest (const std::vector<PianoNote>& set, int note)
     {

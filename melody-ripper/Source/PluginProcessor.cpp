@@ -9,7 +9,7 @@ static int readInt (const std::atomic<float>* p) { return (int) std::lround (p->
 // Parameters that undo restores. Finish, sound and window size are left alone.
 static const char* const undoParams[] = { "genre", "source", "parts", "key", "scale", "custommask", "density", "leap", "gate", "swing",
                                           "repeat", "human", "lowoct", "range", "seed", "chords", "barsper", "progseed",
-                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed" };
+                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed", "strum", "chuman", "bassdrive" };
 
 juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::createLayout()
 {
@@ -20,7 +20,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     auto number = [&] (const char* id, const char* name, int lo, int hi, int def)
     { l.add (std::make_unique<AudioParameterInt> (ParameterID { id, 1 }, name, lo, hi, def)); };
 
-    const StringArray soundNames { "Off", "Electric piano", "Pluck", "Bells", "Pad", "Grand piano", "Warm synth", "Lead synth", "Synth bass", "Finger bass", "Upright bass", "808", "Acoustic guitar" };
+    const StringArray soundNames { "Off", "Electric piano", "Pluck", "Bells", "Pad", "Grand piano", "Warm synth", "Lead synth", "Synth bass", "Finger bass", "Upright bass", "808", "Nylon guitar (modelled)", "Steel guitar (recorded)", "Electric guitar (recorded)" };
     StringArray genreNames, scaleNames, keys;
     for (const auto& g : genres()) genreNames.add (g.name);
     for (const auto& s : scales()) scaleNames.add (s.name);
@@ -67,7 +67,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     choice ("instrument", "Melody plays like", { "Anything", "Piano", "Guitar", "Synth lead", "Pluck", "Bells", "Bass", "Strings", "Flute" }, 0);
     // New in v1.0: chord shapes that a guitarist can really hold
     choice ("voicing", "Chord voicing", { "Smooth", "Guitar shapes" }, 0);
+    number ("strum", "Strum", 0, 100, 0);
+    number ("chuman", "Chord humanize", 0, 100, 0);
+    number ("bassdrive", "Bass drive", 0, 100, 0);
     number ("bassseed", "Bass pattern", 0, 9999, 0);
+    {   StringArray rolls { "Partner colour", "Same as the window" }; for (const auto& f : look::finishes()) rolls.add (f.name); choice ("rollcolour", "Piano roll colour", rolls, 0); }
     choice ("colourlevel", "How much colour", { "Full colour", "Balanced", "Minimal", "None" }, 1);
     {   // a colour for each genre, or leave it to follow the music
         StringArray tints { "Follow the music" }; for (const auto& f : look::finishes()) tints.add (f.name);
@@ -81,7 +85,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     auto get = [this] (const char* id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); raw.push_back ({ id, p }); return p; };
-    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed");
+    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed"); strumP = get ("strum"); chumanP = get ("chuman"); driveP = get ("bassdrive");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
     for (auto* id : { "theme", "chords", "barsper", "richness" }) get (id);
@@ -143,6 +147,7 @@ GenSettings MelodyRipperProcessor::settings() const
     s.bassFeel = readInt (bassFeelP);
     s.chordSeed = readInt (progSeedP);
     s.bassVariant = readInt (bassSeedP);
+    s.strum = readInt (strumP); s.chordHuman = readInt (chumanP);
     return s;
 }
 
@@ -151,19 +156,21 @@ std::array<int, 5> MelodyRipperProcessor::progSig() const
     return { param ("genre"), param ("chords"), param ("progseed"), scaleIsMinor() ? 1 : 0, 0 };
 }
 
-std::array<int, 20> MelodyRipperProcessor::partSig() const
+std::array<int, 24> MelodyRipperProcessor::partSig() const
 {
-    std::array<int, 20> s {};
+    std::array<int, 24> s {};
     for (size_t i = 0; i < genP.size(); ++i) s[i] = readInt (genP[i]);
     s[15] = readInt (instrumentP);
     s[16] = readInt (partsP) & Bass;
     s[17] = readInt (bassFeelP);
     s[18] = readInt (voicingP);
     s[19] = readInt (bassSeedP);
+    s[20] = readInt (strumP);
+    s[21] = readInt (chumanP);
     return s;
 }
 
-std::array<int, 20> MelodyRipperProcessor::melSig() const
+std::array<int, 24> MelodyRipperProcessor::melSig() const
 {
     auto s = partSig();
     s[2] = scaleMaskNow();
@@ -1074,7 +1081,7 @@ void MelodyRipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     for (size_t k = 0; k < 3; ++k) synth.levels[k] = std::pow (levelP[k]->load() / 100.0f, 1.6f);       // an even fader to the ear
     synth.render (buffer, synthMidi, chordSound, own > 0 ? own - 1 : chordSound,
                   volP->load() / 100.0f,
-                  { toneP->load() / 100.0f, bloomP->load() / 100.0f, spaceP->load() / 100.0f }, bass);
+                  { toneP->load() / 100.0f, bloomP->load() / 100.0f, spaceP->load() / 100.0f, driveP->load() / 100.0f }, bass);
 }
 
 // ========================================================================= state

@@ -66,7 +66,7 @@ struct Avail
 
 const juce::StringArray& chordStyles()
 {
-    static const juce::StringArray s { "Held", "Strum", "Pulse", "Offbeat", "Stabs", "3-3-2", "Up", "Up-down", "Down", "Broken", "Guitar", "Shuffle" };
+    static const juce::StringArray s { "Held", "Strum", "Pulse", "Offbeat", "Stabs", "3-3-2", "Up", "Up-down", "Down", "Broken", "Guitar", "Shuffle", "Reggaeton", "Bossa nova", "Country", "Funk", "Travis picking" };
     return s;
 }
 
@@ -371,6 +371,8 @@ void voiceChords (const GenSettings& s, Clip& clip)
     };
 
     float prevCentre = 60.0f, handAt = 0.0f;
+    const int ruleStart = 0;
+    (void) ruleStart;
     std::array<int, 8> prev {}; int nPrev = 0;
     const bool onGuitar = s.voicing == 1;
 
@@ -452,6 +454,7 @@ void voiceChords (const GenSettings& s, Clip& clip)
         c.notes = best; c.numNotes = np;
 
         // ---- rhythm
+        const int firstNote = clip.numChords;
         const double b0 = c.start, len = c.beats;
         auto block = [&] (double at, double l, int vel)
         {
@@ -505,7 +508,66 @@ void voiceChords (const GenSettings& s, Clip& clip)
                 }
                 break;
             }
+            case 12:                                                   // dembow: the tresillo stabs of reggaeton
+                for (double t = 0; t < len; t += 4.0) for (double o : { 0.0, 0.75, 1.5, 2.0, 2.75, 3.5 }) block (t + o, 0.34, o == 0.0 || o == 2.0 ? 92 : 80);
+                break;
+            case 13:                                                   // bossa nova comping
+                for (double t = 0; t < len; t += 4.0) { block (t, 1.1, 84); block (t + 1.5, 0.4, 72); block (t + 2.0, 0.4, 76); block (t + 3.5, 0.45, 72); }
+                break;
+            case 14:                                                   // country boom-chick: the bass note, then the rest of the chord
+                for (double t = 0; t < len - 0.01; t += 2.0)
+                {
+                    if (np > 0) push (best[0], b0 + t, 0.9, 92);
+                    if (t + 1.0 < len - 0.01) for (int k = 1; k < np; ++k) push (best[(size_t) k], b0 + t + 1.0, 0.8, 76);
+                }
+                break;
+            case 15:                                                   // funk: short, tight sixteenths
+                for (double t = 0; t < len; t += 4.0) for (double o : { 0.0, 0.5, 0.75, 1.5, 1.75, 2.5, 3.0, 3.25, 3.75 }) block (t + o, 0.2, o == 0.0 || o == 3.0 ? 90 : 70);
+                break;
+            case 16:                                                   // Travis picking: the thumb keeps a bass going while the fingers play above
+            {
+                int k = 0;
+                for (double t = 0; t < len - 0.01 && np > 0; t += 0.5, ++k)
+                {
+                    static const int pat[8] = { -1, 2, 1, 2, -2, 2, 1, 2 };
+                    const int q = pat[k % 8];
+                    const int idx = q == -1 ? 0 : q == -2 ? juce::jmin (1, np - 1) : juce::jmin (q, np - 1);
+                    push (best[(size_t) idx], b0 + t, juce::jmin (q < 0 ? 1.4 : 0.9, len - t), q < 0 ? 90 : 72);
+                }
+                break;
+            }
             default: block (0, len - 0.04, 84); break;
+        }
+
+        // ---- strum and humanize: spread the notes that start together, then loosen everything a little
+        if ((s.strum > 0 || s.chordHuman > 0) && clip.numChords > firstNote)
+        {
+            const double spread = 0.075 * s.strum / 100.0, loose = s.chordHuman / 100.0;
+            const Dice dice { (juce::uint64) s.seed * 4093ULL + (juce::uint64) s.chordSeed * 131ULL + (juce::uint64) i * 977ULL };
+            int a = firstNote;
+            while (a < clip.numChords)
+            {
+                int b = a + 1;
+                while (b < clip.numChords && std::abs (clip.chords[(size_t) b].start - clip.chords[(size_t) a].start) < 1e-6) ++b;
+                std::vector<int> idx; for (int q = a; q < b; ++q) idx.push_back (q);
+                std::sort (idx.begin(), idx.end(), [&] (int x, int y) { return clip.chords[(size_t) x].pitch < clip.chords[(size_t) y].pitch; });
+                const bool up = std::fmod (clip.chords[(size_t) a].start - b0, 1.0) > 0.25 && std::fmod (clip.chords[(size_t) a].start - b0, 1.0) < 0.75 && idx.size() > 2;
+                const float groupT = (dice (7, a, 0) - 0.5f) * 2.0f, groupV = (dice (8, a, 0) - 0.5f) * 2.0f;
+                for (size_t k = 0; k < idx.size(); ++k)
+                {
+                    auto& n = clip.chords[(size_t) idx[k]];
+                    const size_t order = up ? idx.size() - 1 - k : k;
+                    double d = idx.size() > 1 ? (double) order * spread : 0.0;
+                    d += loose * (0.030 * groupT + 0.012 * ((double) dice (9, idx[k], 1) - 0.5) * 2.0);
+                    const double was = n.start;
+                    n.start = juce::jmax (b0 - 0.02, was + d);
+                    if (n.start < 0) n.start = 0;
+                    n.length = juce::jmax (0.05, n.length - (n.start - was) * 0.6);
+                    n.velocity = juce::jlimit (30, 127, n.velocity + (int) std::lround ((idx.size() > 1 && spread > 0 ? (double) order * 2.0 : 0.0) * (up ? -1.0 : 1.0) + loose * (7.0 * groupV + 9.0 * ((double) dice (10, idx[k], 2) - 0.5) * 2.0)));
+                    if (n.start + n.length > clip.beats) n.length = juce::jmax (0.05, clip.beats - n.start);
+                }
+                a = b;
+            }
         }
         if (s.bass && ! s.bassLine && ! onGuitar)
         {
@@ -517,6 +579,8 @@ void voiceChords (const GenSettings& s, Clip& clip)
                 push (r, b0, len - 0.04, 92);
         }
     }
+    if (s.strum > 0 || s.chordHuman > 0)
+        std::stable_sort (clip.chords.begin(), clip.chords.begin() + clip.numChords, [] (const Note& x, const Note& y) { return x.start < y.start; });
     clip.numBass = 0;
     if (s.bassLine) writeBass (s, clip);
 }

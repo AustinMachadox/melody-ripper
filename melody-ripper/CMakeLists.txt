@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Statically link the MSVC runtime so users don't need to install redistributables
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(MelodyRipper VERSION 1.1.0)
+project(MelodyRipper VERSION 1.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,7 +29,7 @@ juce_add_plugin(MelodyRipper
     FORMATS VST3
     PRODUCT_NAME "Melody Ripper")
 
-file(GLOB PIANO CONFIGURE_DEPENDS Assets/piano/*.ogg Assets/bass/*.ogg)
+file(GLOB PIANO CONFIGURE_DEPENDS Assets/piano/*.ogg Assets/bass/*.ogg Assets/guitar/*.ogg)
 juce_add_binary_data(MelodyRipperAssets SOURCES
     ${PIANO}
     Assets/BodoniModa-SemiBold.ttf
