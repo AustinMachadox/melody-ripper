@@ -362,114 +362,454 @@ void ModeSwitch::paint (juce::Graphics& g)
     g.drawText ("CHORDS", juce::Rectangle<float> (r.getX() + tw, r.getY(), tw, r.getHeight()), juce::Justification::centred);
 }
 
-// ===================================================================== SpinWheel
+// ===================================================================== SpinWheel (big SPIN button)
 void SpinWheel::spin()
 {
     if (spinning) return;
     spinning = true;
-    startAngle = angle;
-    totalTurn = (3.0f + juce::Random::getSystemRandom().nextFloat() * 1.5f) * 2.0f * pi;
     startMs = juce::Time::getMillisecondCounter();
     startTimerHz (60);
 }
 
 void SpinWheel::timerCallback()
 {
-    const float t = juce::jmin (1.0f, (float) (juce::Time::getMillisecondCounter() - startMs) / 1400.0f);
-    const float e = 1.0f - std::pow (1.0f - t, 3.0f);
-    angle = startAngle + totalTurn * e;
+    const float t = juce::jmin (1.0f, (float) (juce::Time::getMillisecondCounter() - startMs) / 1100.0f);
+    phase = t;
     repaint();
     if (t >= 1.0f)
     {
         spinning = false;
         stopTimer();
+        repaint();
         if (onFinished) onFinished();
     }
 }
 
+static void drawDice (juce::Graphics& g, juce::Rectangle<float> r, int face, juce::Colour fill, juce::Colour pip)
+{
+    g.setColour (fill);
+    g.fillRoundedRectangle (r, r.getWidth() * 0.22f);
+    g.setColour (pip);
+    const float w = r.getWidth(), px = r.getX(), py = r.getY(), pr = w * 0.085f;
+    auto dot = [&] (float fx, float fy) { g.fillEllipse (px + w * fx - pr, py + w * fy - pr, pr * 2.0f, pr * 2.0f); };
+    const float lo = 0.27f, mid = 0.5f, hi = 0.73f;
+    if (face == 1 || face == 3 || face == 5) dot (mid, mid);
+    if (face >= 2) { dot (lo, lo); dot (hi, hi); }
+    if (face >= 4) { dot (hi, lo); dot (lo, hi); }
+    if (face == 6) { dot (lo, mid); dot (hi, mid); }
+}
+
 void SpinWheel::paint (juce::Graphics& g)
 {
-    const auto b = getLocalBounds().toFloat().reduced (5.0f);
-    const float R = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
-    const auto c = b.getCentre();
-
-    if (spinning)
+    auto r = getLocalBounds().toFloat().reduced (3.0f);
+    const float cr = 14.0f;
+    if (spinning || hover)
     {
-        g.setGradientFill (juce::ColourGradient (c1.withAlpha (0.30f), c.x, c.y, c1.withAlpha (0.0f), c.x + R * 1.5f, c.y, true));
-        g.fillEllipse (c.x - R * 1.5f, c.y - R * 1.5f, R * 3.0f, R * 3.0f);
+        g.setColour (c1.withAlpha (spinning ? 0.30f : 0.16f));
+        g.fillRoundedRectangle (r.expanded (3.0f), cr + 3.0f);
     }
-
-    // dark dial face
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff23262c), c.x - R * 0.4f, c.y - R * 0.5f,
-                                             juce::Colour (0xff07080a), c.x + R * 0.8f, c.y + R * 0.9f, true));
-    g.fillEllipse (c.x - R, c.y - R, R * 2.0f, R * 2.0f);
-
-    // thin gradient ring
-    g.setGradientFill (juce::ColourGradient (c1, c.x - R, c.y + R, c2, c.x + R, c.y - R, false));
-    g.drawEllipse (c.x - R, c.y - R, R * 2.0f, R * 2.0f, 2.2f);
-
-    // rotating tick marks; the one passing the top pointer lights up
-    const int ticks = 24;
-    const float step = 2.0f * pi / (float) ticks;
-    float bestDiff = 10.0f; int bestK = 0;
-    for (int k = 0; k < ticks; ++k)
+    // body
+    g.setGradientFill (juce::ColourGradient (c1.brighter (0.15f), r.getX(), r.getY(), c2.darker (0.1f), r.getRight(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, cr);
+    // gloss
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.28f), 0.0f, r.getY(), juce::Colours::white.withAlpha (0.0f), 0.0f, r.getCentreY(), false));
+    g.fillRoundedRectangle (r.reduced (2.0f).withHeight (r.getHeight() * 0.5f), cr - 2.0f);
+    // shimmer sweep
     {
-        float a = std::fmod (angle + (float) k * step, 2.0f * pi);
-        if (a < 0) a += 2.0f * pi;
-        const float diff = std::min (a, 2.0f * pi - a);
-        if (diff < bestDiff) { bestDiff = diff; bestK = k; }
-    }
-    for (int k = 0; k < ticks; ++k)
-    {
-        const float a = angle + (float) k * step;
-        const bool major = (k % 6 == 0);
-        const float r0 = R * (major ? 0.60f : 0.68f), r1 = R * 0.82f;
-        const auto p0 = polar (c, r0, a), p1 = polar (c, r1, a);
-        const bool lit = (k == bestK) && bestDiff < step * 0.5f;
-        if (lit)
+        juce::Graphics::ScopedSaveState ss (g);
+        juce::Path clip; clip.addRoundedRectangle (r, cr);
+        g.reduceClipRegion (clip);
+        const float sweep = spinning ? phase * 2.4f : std::fmod ((float) (juce::Time::getMillisecondCounter() % 3200) / 3200.0f, 1.0f) * 0.0f;
+        if (spinning)
         {
-            g.setColour (c1.withAlpha (0.35f));
-            g.drawLine (p0.x, p0.y, p1.x, p1.y, 5.0f);
-        }
-        g.setColour (lit ? juce::Colours::white : juce::Colours::white.withAlpha (major ? 0.55f : 0.25f));
-        g.drawLine (p0.x, p0.y, p1.x, p1.y, major || lit ? 1.8f : 1.1f);
-    }
-
-    // comet arc while spinning
-    if (spinning)
-    {
-        const float head = angle * 1.15f;
-        for (int k = 0; k < 14; ++k)
-        {
-            juce::Path seg;
-            const float a0 = head - (float) (k + 1) * 0.085f, a1 = head - (float) k * 0.085f;
-            seg.addCentredArc (c.x, c.y, R * 0.92f, R * 0.92f, 0.0f, a0, a1, true);
-            g.setColour (c1.brighter (0.3f).withAlpha (0.9f * (1.0f - (float) k / 14.0f)));
-            g.strokePath (seg, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const float x = r.getX() - r.getWidth() * 0.4f + sweep * r.getWidth() * 1.2f;
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.0f), x - 40.0f, 0.0f, juce::Colours::white.withAlpha (0.45f), x, 0.0f, false));
+            g.fillRect (x - 40.0f, r.getY(), 40.0f, r.getHeight());
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.45f), x, 0.0f, juce::Colours::white.withAlpha (0.0f), x + 40.0f, 0.0f, false));
+            g.fillRect (x, r.getY(), 40.0f, r.getHeight());
         }
     }
+    g.setColour (juce::Colours::white.withAlpha (0.35f));
+    g.drawRoundedRectangle (r, cr, 1.2f);
 
-    // centre: shuffle icon
-    const float ir = R * 0.30f;
-    g.setGradientFill (juce::ColourGradient (c1.brighter (0.3f), c.x - ir, c.y - ir, c2, c.x + ir, c.y + ir, false));
-    for (int dir = -1; dir <= 1; dir += 2)
+    // two tumbling dice + label
+    const float ds = juce::jmin (r.getHeight() - 16.0f, 34.0f);
+    const float cy = r.getCentreY();
+    int f1 = 5, f2 = 2;
+    float wob = 0.0f;
+    if (spinning)
     {
-        juce::Path arrow;
-        arrow.startNewSubPath (c.x - ir, c.y + (float) dir * ir * 0.55f);
-        arrow.cubicTo (c.x - ir * 0.1f, c.y + (float) dir * ir * 0.55f, c.x + ir * 0.1f, c.y - (float) dir * ir * 0.55f, c.x + ir * 0.75f, c.y - (float) dir * ir * 0.55f);
-        g.strokePath (arrow, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        juce::Path head;
-        const float hx = c.x + ir * 0.95f, hy = c.y - (float) dir * ir * 0.55f;
-        head.addTriangle (hx, hy, hx - 5.0f, hy - 3.5f, hx - 5.0f, hy + 3.5f);
-        g.fillPath (head);
+        const int tick = (int) (phase * 22.0f);
+        f1 = 1 + (tick * 5) % 6; f2 = 1 + (tick * 3 + 2) % 6;
+        wob = std::sin (phase * 40.0f) * 3.0f;
     }
+    const juce::Colour dieFill = juce::Colours::white.withAlpha (0.95f), pip = c2.darker (0.7f);
+    drawDice (g, { r.getX() + 16.0f, cy - ds * 0.5f + wob, ds, ds }, f1, dieFill, pip);
+    drawDice (g, { r.getX() + 16.0f + ds * 0.85f, cy - ds * 0.5f - wob + 4.0f, ds * 0.8f, ds * 0.8f }, f2, dieFill, pip);
 
-    // pointer
-    juce::Path tri;
-    tri.addTriangle (c.x - 4.5f, b.getY() - 4.0f, c.x + 4.5f, b.getY() - 4.0f, c.x, b.getY() + 5.0f);
-    g.setColour (c1);
-    g.fillPath (tri);
+    g.setColour (juce::Colours::white);
+    juce::Font f (juce::FontOptions (22.0f, juce::Font::bold));
+    f.setExtraKerningFactor (0.25f);
+    g.setFont (f);
+    g.drawText (spinning ? "ROLLING..." : "SPIN", r.withTrimmedLeft (ds * 1.9f + 22.0f).toNearestInt(), juce::Justification::centred);
 }
+
+// ===================================================================== SegmentBar / PlayButton
+void SegmentBar::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    g.setColour (juce::Colours::white.withAlpha (0.15f));
+    g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
+    if (labels.isEmpty()) return;
+    const float w = r.getWidth() / (float) labels.size();
+    for (int i = 0; i < labels.size(); ++i)
+    {
+        auto seg = juce::Rectangle<float> (r.getX() + w * (float) i, r.getY(), w, r.getHeight()).reduced (2.0f);
+        const bool on = i == index;
+        if (on)
+        {
+            g.setGradientFill (juce::ColourGradient (c1, seg.getX(), seg.getY(), c2, seg.getRight(), seg.getBottom(), false));
+            g.fillRoundedRectangle (seg, seg.getHeight() * 0.5f);
+        }
+        g.setColour (on ? juce::Colours::white : juce::Colours::white.withAlpha (0.6f));
+        g.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
+        g.drawText (labels[i], seg.toNearestInt(), juce::Justification::centred);
+    }
+}
+
+void PlayButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    const bool on = getToggleState();
+    const float cr = r.getHeight() * 0.5f;
+    if (on) { g.setColour (c1.withAlpha (0.28f)); g.fillRoundedRectangle (r.expanded (2.0f), cr + 2.0f); }
+    g.setGradientFill (on ? juce::ColourGradient (juce::Colour (0xffff5a6a), r.getX(), r.getY(), juce::Colour (0xffc2223a), r.getRight(), r.getBottom(), false)
+                          : juce::ColourGradient (c1, r.getX(), r.getY(), c2, r.getRight(), r.getBottom(), false));
+    g.fillRoundedRectangle (r, cr);
+    if (highlighted || down) { g.setColour (juce::Colours::white.withAlpha (down ? 0.18f : 0.10f)); g.fillRoundedRectangle (r, cr); }
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.25f), 0.0f, r.getY(), juce::Colours::white.withAlpha (0.0f), 0.0f, r.getCentreY(), false));
+    g.fillRoundedRectangle (r.reduced (1.5f).withHeight (r.getHeight() * 0.5f), cr - 1.5f);
+
+    const float ih = r.getHeight() * 0.42f;
+    const float ix = r.getX() + 16.0f, iy = r.getCentreY() - ih * 0.5f;
+    g.setColour (juce::Colours::white);
+    if (on) g.fillRoundedRectangle (ix, iy, ih, ih, 2.5f);
+    else { juce::Path tri; tri.addTriangle (ix, iy, ix, iy + ih, ix + ih * 0.95f, iy + ih * 0.5f); g.fillPath (tri); }
+    g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+    g.drawText (on ? "STOP" : "PLAY HERE", r.withTrimmedLeft (ih + 24.0f).toNearestInt(), juce::Justification::centredLeft);
+}
+
+// ===================================================================== BrowserOverlay (Scales + Songbook)
+namespace
+{
+    juce::String relMaskNames (int rel, int key)
+    {
+        const auto names = MelodyRipperProcessor::getNoteNames();
+        juce::String s;
+        for (int i = 0; i < 12; ++i)
+            if (rel & (1 << i)) s << (s.isEmpty() ? "" : "  ") << names[(key + i) % 12];
+        return s;
+    }
+}
+
+BrowserOverlay::BrowserOverlay (MelodyRipperProcessor& p) : processor (p)
+{
+    setWantsKeyboardFocus (true);
+    addAndMakeVisible (search);
+    search.setTextToShowWhenEmpty ("Search...", juce::Colours::grey);
+    search.setFont (juce::FontOptions (15.0f));
+    search.addListener (this);
+    addAndMakeVisible (doneBtn);
+    doneBtn.getProperties().set ("primary", true);
+    doneBtn.onClick = [this] { setVisible (false); if (onClose) onClose(); };
+    setVisible (false);
+}
+
+void BrowserOverlay::setColours (juce::Colour a, juce::Colour b, juce::Colour pnl)
+{
+    accent = a; bg = b; panel = pnl;
+    search.setColour (juce::TextEditor::backgroundColourId, juce::Colours::black.withAlpha (0.35f));
+    search.setColour (juce::TextEditor::textColourId, juce::Colours::white);
+    search.setColour (juce::TextEditor::outlineColourId, a.withAlpha (0.5f));
+    search.setColour (juce::TextEditor::focusedOutlineColourId, a);
+    repaint();
+}
+
+void BrowserOverlay::open (Kind k)
+{
+    kind = k;
+    cats = k == Kind::Scales ? juce::StringArray ("Everything") : juce::StringArray();
+    cats.addArray (k == Kind::Scales ? MelodyRipperProcessor::getScaleCategories() : MelodyRipperProcessor::getBookCategories());
+    cat = 0; scroll = 0;
+    search.clear();
+    rebuild();
+    setVisible (true);
+    toFront (true);
+    resized();
+    grabKeyboardFocus();
+    repaint();
+}
+
+int BrowserOverlay::readParam (const char* id) const
+{
+    if (auto* p = processor.apvts.getRawParameterValue (id)) return (int) std::lround (p->load());
+    return 0;
+}
+
+void BrowserOverlay::setParam (const char* id, float v)
+{
+    if (auto* prm = processor.apvts.getParameter (id))
+    {
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+        prm->endChangeGesture();
+    }
+}
+
+void BrowserOverlay::rebuild()
+{
+    shown.clear();
+    const auto q = search.getText().trim();
+    if (kind == Kind::Scales)
+    {
+        const int n = MelodyRipperProcessor::getScaleCount() - 1;   // the last one is "Custom"
+        for (int i = 0; i < n; ++i)
+        {
+            if (cat > 0 && ! (MelodyRipperProcessor::getScaleCategoryMask (i) & (1 << (cat - 1)))) continue;
+            if (q.isNotEmpty() && ! MelodyRipperProcessor::getScaleName (i).containsIgnoreCase (q)) continue;
+            shown.push_back (i);
+        }
+    }
+    else
+    {
+        for (int i = 0; i < MelodyRipperProcessor::getBookCount(); ++i)
+        {
+            const auto info = MelodyRipperProcessor::getBookInfo (i);
+            if (cat > 0 && ! (info.cats & (1 << (cat - 1)))) continue;
+            if (q.isNotEmpty() && ! (info.name.containsIgnoreCase (q) || info.sub.containsIgnoreCase (q))) continue;
+            shown.push_back (i);
+        }
+    }
+}
+
+juce::Rectangle<int> BrowserOverlay::panelRect() const { return getLocalBounds().reduced (60, 30); }
+juce::Rectangle<int> BrowserOverlay::catRect() const   { return panelRect().withTrimmedTop (70).withWidth (190).withTrimmedBottom (14).withTrimmedLeft (14); }
+juce::Rectangle<int> BrowserOverlay::keysRect() const
+{
+    auto p = panelRect();
+    return kind == Kind::Scales ? juce::Rectangle<int> (p.getX() + 220, p.getBottom() - 112, p.getWidth() - 236, 98) : juce::Rectangle<int>();
+}
+juce::Rectangle<int> BrowserOverlay::listRect() const
+{
+    auto p = panelRect();
+    auto r = juce::Rectangle<int> (p.getX() + 220, p.getY() + 70, p.getWidth() - 236, p.getHeight() - 84);
+    if (kind == Kind::Scales) r.removeFromBottom (122);
+    return r;
+}
+
+void BrowserOverlay::resized()
+{
+    auto p = panelRect();
+    search.setBounds (p.getRight() - 360, p.getY() + 16, 230, 30);
+    doneBtn.setBounds (p.getRight() - 112, p.getY() + 16, 96, 30);
+}
+
+void BrowserOverlay::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black.withAlpha (0.62f));
+    auto p = panelRect().toFloat();
+    g.setGradientFill (juce::ColourGradient (panel.brighter (0.1f), p.getX(), p.getY(), bg.darker (0.5f), p.getRight(), p.getBottom(), false));
+    g.fillRoundedRectangle (p, 16.0f);
+    g.setColour (accent.withAlpha (0.55f));
+    g.drawRoundedRectangle (p, 16.0f, 1.5f);
+
+    g.setColour (juce::Colours::white);
+    g.setFont (juce::Font (juce::FontOptions (22.0f, juce::Font::bold)));
+    g.drawText (kind == Kind::Scales ? "Every scale" : "Songbook", (int) p.getX() + 20, (int) p.getY() + 12, 300, 30, juce::Justification::centredLeft);
+    g.setColour (juce::Colours::white.withAlpha (0.55f));
+    g.setFont (juce::Font (juce::FontOptions (12.5f)));
+    const int key = readParam ("key");
+    const auto noteNames = MelodyRipperProcessor::getNoteNames();
+    g.drawText (kind == Kind::Scales ? "Pick one, or build your own with the keys below"
+                                     : juce::String ("Pick a progression. It plays in the key of ") + noteNames[key],
+                (int) p.getX() + 20, (int) p.getY() + 40, 420, 20, juce::Justification::centredLeft);
+
+    // categories
+    auto cr = catRect();
+    for (int i = 0; i < cats.size(); ++i)
+    {
+        auto row = juce::Rectangle<int> (cr.getX(), cr.getY() + i * 30, cr.getWidth(), 28);
+        if (row.getBottom() > cr.getBottom()) break;
+        if (i == cat)
+        {
+            g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.85f), (float) row.getX(), 0.0f, accent.withAlpha (0.25f), (float) row.getRight(), 0.0f, false));
+            g.fillRoundedRectangle (row.toFloat(), 8.0f);
+        }
+        g.setColour (i == cat ? juce::Colours::white : juce::Colours::white.withAlpha (0.7f));
+        g.setFont (juce::Font (juce::FontOptions (13.5f, i == cat ? juce::Font::bold : juce::Font::plain)));
+        g.drawText (cats[i], row.reduced (10, 0), juce::Justification::centredLeft);
+    }
+
+    // list
+    auto lr = listRect();
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (lr);
+        if (kind == Kind::Scales)
+        {
+            const int cols = 3, cw = lr.getWidth() / cols, rh = 34;
+            const int cur = readParam ("scale");
+            for (int n = 0; n < (int) shown.size(); ++n)
+            {
+                const int cx = lr.getX() + (n % cols) * cw, cy = lr.getY() + (n / cols) * rh - scroll;
+                if (cy + rh < lr.getY() || cy > lr.getBottom()) continue;
+                auto cell = juce::Rectangle<int> (cx + 3, cy + 3, cw - 6, rh - 6);
+                const bool sel = shown[(size_t) n] == cur;
+                g.setColour (sel ? accent.withAlpha (0.85f) : juce::Colours::white.withAlpha (0.07f));
+                g.fillRoundedRectangle (cell.toFloat(), 7.0f);
+                g.setColour (sel ? juce::Colours::white : juce::Colours::white.withAlpha (0.82f));
+                g.setFont (juce::Font (juce::FontOptions (13.5f, sel ? juce::Font::bold : juce::Font::plain)));
+                g.drawText (MelodyRipperProcessor::getScaleName (shown[(size_t) n]), cell.reduced (10, 0), juce::Justification::centredLeft);
+            }
+        }
+        else
+        {
+            const int rh = 60;
+            for (int n = 0; n < (int) shown.size(); ++n)
+            {
+                const int cy = lr.getY() + n * rh - scroll;
+                if (cy + rh < lr.getY() || cy > lr.getBottom()) continue;
+                auto row = juce::Rectangle<int> (lr.getX() + 2, cy + 3, lr.getWidth() - 4, rh - 6);
+                g.setColour (juce::Colours::white.withAlpha (0.06f));
+                g.fillRoundedRectangle (row.toFloat(), 9.0f);
+                const auto info = MelodyRipperProcessor::getBookInfo (shown[(size_t) n]);
+                g.setColour (juce::Colours::white);
+                g.setFont (juce::Font (juce::FontOptions (14.5f, juce::Font::bold)));
+                g.drawText (info.name, row.getX() + 12, row.getY() + 6, 230, 20, juce::Justification::centredLeft);
+                g.setColour (juce::Colours::white.withAlpha (0.5f));
+                g.setFont (juce::Font (juce::FontOptions (11.5f)));
+                g.drawText (info.sub, row.getX() + 12, row.getY() + 27, 230, 18, juce::Justification::centredLeft);
+                const int shownChords = juce::jmin (8, (int) info.chords.size());
+                const int cw2 = juce::jmin (58, (row.getWidth() - 262) / juce::jmax (1, shownChords));
+                int x = row.getX() + 250;
+                for (int c = 0; c < shownChords; ++c)
+                {
+                    auto cell = juce::Rectangle<int> (x, row.getY() + 9, cw2 - 4, row.getHeight() - 18);
+                    g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.55f), (float) cell.getX(), (float) cell.getY(), accent.withAlpha (0.20f), (float) cell.getX(), (float) cell.getBottom(), false));
+                    g.fillRoundedRectangle (cell.toFloat(), 6.0f);
+                    g.setColour (juce::Colours::white);
+                    g.setFont (juce::Font (juce::FontOptions (12.5f, juce::Font::bold)));
+                    g.drawText (MelodyRipperProcessor::chordName ((key + info.chords[(size_t) c].first) % 12, info.chords[(size_t) c].second), cell, juce::Justification::centred);
+                    x += cw2;
+                }
+            }
+        }
+    }
+    if (shown.empty())
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.5f));
+        g.setFont (14.0f);
+        g.drawText ("Nothing matches", lr, juce::Justification::centred);
+    }
+
+    // scale keys (build your own)
+    if (kind == Kind::Scales)
+    {
+        auto kr = keysRect();
+        g.setColour (juce::Colours::white.withAlpha (0.55f));
+        g.setFont (juce::Font (juce::FontOptions (12.0f)));
+        const int rel = processor.scaleRel();
+        const int idx = readParam ("scale");
+        const auto label = (idx == MelodyRipperProcessor::getCustomScaleIndex() ? juce::String ("Custom: ") : MelodyRipperProcessor::getScaleName (idx) + ":  ") + relMaskNames (rel, key);
+        g.drawText (label, kr.getX(), kr.getY() - 4, kr.getWidth(), 18, juce::Justification::centredLeft);
+        g.drawText ("Click a key to switch a note on or off (makes a custom scale)", kr.getX(), kr.getBottom() - 16, kr.getWidth(), 16, juce::Justification::centredLeft);
+        const int kw = kr.getWidth() / 12;
+        for (int i = 0; i < 12; ++i)
+        {
+            auto k = juce::Rectangle<int> (kr.getX() + i * kw, kr.getY() + 18, kw - 4, 54);
+            const bool on = (rel >> i) & 1;
+            const int pc = (key + i) % 12;
+            const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+            g.setGradientFill (on ? juce::ColourGradient (accent, 0.0f, (float) k.getY(), accent.darker (0.5f), 0.0f, (float) k.getBottom(), false)
+                                  : juce::ColourGradient (black ? juce::Colour (0xff1b1e24) : juce::Colour (0xff3a404b), 0.0f, (float) k.getY(),
+                                                          black ? juce::Colour (0xff0a0b0e) : juce::Colour (0xff23272f), 0.0f, (float) k.getBottom(), false));
+            g.fillRoundedRectangle (k.toFloat(), 6.0f);
+            g.setColour (juce::Colours::white.withAlpha (on ? 1.0f : 0.5f));
+            g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+            g.drawText (noteNames[pc], k.withTrimmedTop (30), juce::Justification::centred);
+        }
+    }
+}
+
+void BrowserOverlay::mouseDown (const juce::MouseEvent& e)
+{
+    const auto pt = e.getPosition();
+    if (! panelRect().contains (pt)) { setVisible (false); if (onClose) onClose(); return; }
+
+    auto cr = catRect();
+    if (cr.contains (pt))
+    {
+        const int i = (pt.y - cr.getY()) / 30;
+        if (i >= 0 && i < cats.size()) { cat = i; scroll = 0; rebuild(); repaint(); }
+        return;
+    }
+    auto lr = listRect();
+    if (lr.contains (pt))
+    {
+        if (kind == Kind::Scales)
+        {
+            const int cols = 3, cw = lr.getWidth() / cols, rh = 34;
+            const int n = ((pt.y - lr.getY() + scroll) / rh) * cols + (pt.x - lr.getX()) / cw;
+            if (n >= 0 && n < (int) shown.size()) { setParam ("scale", (float) shown[(size_t) n]); repaint(); }
+        }
+        else
+        {
+            const int n = (pt.y - lr.getY() + scroll) / 60;
+            if (n >= 0 && n < (int) shown.size())
+            {
+                processor.loadBookProgression (shown[(size_t) n]);
+                setVisible (false);
+                if (onClose) onClose();
+            }
+        }
+        return;
+    }
+    if (kind == Kind::Scales)
+    {
+        auto kr = keysRect();
+        const int kw = kr.getWidth() / 12;
+        if (pt.y >= kr.getY() + 18 && pt.y <= kr.getY() + 72 && kr.contains (pt))
+        {
+            const int i = (pt.x - kr.getX()) / kw;
+            if (i >= 1 && i < 12)
+            {
+                const int rel = processor.scaleRel() ^ (1 << i);
+                setParam ("scalemask", (float) (rel & 0xfff));
+                setParam ("scale", (float) MelodyRipperProcessor::getCustomScaleIndex());
+                repaint();
+            }
+        }
+    }
+}
+
+void BrowserOverlay::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    auto lr = listRect();
+    const int rh = kind == Kind::Scales ? 34 : 60, cols = kind == Kind::Scales ? 3 : 1;
+    const int rows = ((int) shown.size() + cols - 1) / cols;
+    const int maxScroll = juce::jmax (0, rows * rh - lr.getHeight());
+    scroll = juce::jlimit (0, maxScroll, scroll - (int) (w.deltaY * 220.0f));
+    repaint();
+}
+
+bool BrowserOverlay::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { setVisible (false); if (onClose) onClose(); return true; }
+    return false;
+}
+
 
 // ====================================================================== PianoRoll
 namespace
@@ -1110,15 +1450,25 @@ MelodyRipperEditor::MelodyRipperEditor (MelodyRipperProcessor& p)
     addAndMakeVisible (modeSwitch);
     modeSwitch.onChange = [this] (int i) { setTab (i == 1); };
 
-    addAndMakeVisible (previewBtn);
-    previewBtn.setClickingTogglesState (true);
-    previewBtn.setToggleState (processor.previewOn.load(), juce::dontSendNotification);
-    previewBtn.onClick = [this] { processor.previewOn = previewBtn.getToggleState(); };
+    addAndMakeVisible (playBtn);
+    playBtn.setToggleState (processor.previewOn.load(), juce::dontSendNotification);
+    playBtn.onClick = [this] { processor.previewOn = playBtn.getToggleState(); };
 
     setupCombo (themeBox, "theme", "");
     setupCombo (genreBox, "genre", "GENRE");
     setupCombo (keyBox, "key", "KEY");
-    setupCombo (scaleBox, "scale", "SCALE");
+    setupCombo (scaleBox, "scale", "");
+    scaleBox.setVisible (false);
+    addAndMakeVisible (scaleBtn);
+    scaleBtn.getProperties().set ("primary", true);
+    captions.push_back ({ &scaleBtn, "SCALE (tap for all)", false });
+    scaleBtn.onClick = [this] { overlay.open (BrowserOverlay::Kind::Scales); };
+    setupCombo (lengthBox, "length", "CLIP LENGTH");
+    lengthAtt = std::make_unique<ComboAttachment> (processor.apvts, "length", lengthBox);
+    addAndMakeVisible (bookBtn);
+    bookBtn.getProperties().set ("primary", true);
+    bookBtn.onClick = [this] { overlay.open (BrowserOverlay::Kind::Songbook); };
+    overlay.onClose = [this] { repaint(); };
     setupCombo (eraBox, "era", "ERA");
     setupCombo (sourceBox, "source", "CHORDS FROM");
     setupCombo (outputBox, "output", "PLAY");
@@ -1147,8 +1497,13 @@ MelodyRipperEditor::MelodyRipperEditor (MelodyRipperProcessor& p)
     volumeSl.setSliderStyle (juce::Slider::LinearHorizontal);
     volumeSl.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     addAndMakeVisible (volumeSl);
-    captions.push_back ({ &volumeSl, "BUILT-IN VOLUME", false });
+    captions.push_back ({ &volumeSl, "SOUND VOLUME", false });
     volumeAtt = std::make_unique<SliderAttachment> (processor.apvts, "volume", volumeSl);
+    spaceSl.setSliderStyle (juce::Slider::LinearHorizontal);
+    spaceSl.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    addAndMakeVisible (spaceSl);
+    captions.push_back ({ &spaceSl, "REVERB", false });
+    spaceAtt = std::make_unique<SliderAttachment> (processor.apvts, "space", spaceSl);
     setupCombo (complexBox, "complex", "COMPLEXITY");
     complexAtt = std::make_unique<ComboAttachment> (processor.apvts, "complex", complexBox);
     setupCombo (mlibBox, "", "MELODY STYLE");
@@ -1156,8 +1511,16 @@ MelodyRipperEditor::MelodyRipperEditor (MelodyRipperProcessor& p)
     addAndMakeVisible (generateBtn);
     generateBtn.getProperties().set ("primary", true);
     newProgBtn.getProperties().set ("primary", true);
-    wheel.onFinished = [this] { processor.resetBarSalts(); randomiseParam ("seed", 9999); };
+    wheel.onFinished = [this]
+    {
+        const int t = spinTarget.getIndex();   // 0 melody, 1 both, 2 chords
+        if (t != 2) { processor.resetBarSalts(); randomiseParam ("seed", 9999); }
+        if (t != 0) { processor.resetPicks (true, false); randomiseParam ("progseed", 9999); }
+    };
     addAndMakeVisible (wheel);
+    spinTarget.setLabels ({ "Melody", "Both", "Chords" });
+    spinTarget.setIndex (0);
+    addAndMakeVisible (spinTarget);
     generateBtn.onClick = [this] { wheel.spin(); };
     rollMelody.onBarRegen = [this] (int bar) { processor.regenerateBar (bar); };
 
@@ -1241,7 +1604,9 @@ MelodyRipperEditor::MelodyRipperEditor (MelodyRipperProcessor& p)
 
     // ---- piano rolls + footer
     addAndMakeVisible (rollMelody);
+    newProgBtn.setButtonText ("Shuffle");
     addChildComponent (rollChords);
+    addChildComponent (overlay);
 
     addAndMakeVisible (saveMelodyBtn);
     addChildComponent (saveChordsBtn);
@@ -1332,7 +1697,8 @@ void MelodyRipperEditor::updateVisibility()
     instrumentBox.setVisible (m);
     soundBox.setVisible (m);
     wheel.setVisible (m);
-    generateBtn.setVisible (m);
+    generateBtn.setVisible (false);
+    spinTarget.setVisible (m);
     for (auto* s : { &densitySl, &leapSl, &gateSl, &swingSl, &lowOctSl, &rangeSl }) s->setVisible (m);
     rollMelody.setVisible (m);
     saveMelodyBtn.setVisible (m);
@@ -1342,6 +1708,7 @@ void MelodyRipperEditor::updateVisibility()
     strumSl.setVisible (c);
     humSl.setVisible (c);
     newProgBtn.setVisible (c);
+    bookBtn.setVisible (c);
     rollChords.setVisible (c);
     saveChordsBtn.setVisible (c);
     dragChords.setVisible (c);
@@ -1366,6 +1733,9 @@ void MelodyRipperEditor::applyTheme (int index)
     rollChords.setColours (theme.accent, theme.bg);
     for (auto* h : { &dragMelody, &dragChords }) { h->accent = theme.accent; h->panel = theme.panel; }
     wheel.setColours (theme.accent, secondOf (theme.accent));
+    playBtn.setColours (theme.accent, secondOf (theme.accent));
+    spinTarget.setColours (theme.accent, secondOf (theme.accent));
+    overlay.setColours (theme.accent, theme.bg, theme.panel);
     sendLookAndFeelChange();
     repaint();
 }
@@ -1438,8 +1808,13 @@ void MelodyRipperEditor::timerCallback()
 
     const bool popular = (int) paramValue (processor, "level") == 3;
     chordsBox.setEnabled (! popular);
-    if (previewBtn.getToggleState() != processor.previewOn.load())
-        previewBtn.setToggleState (processor.previewOn.load(), juce::dontSendNotification);
+    if (playBtn.getToggleState() != processor.previewOn.load())
+        playBtn.setToggleState (processor.previewOn.load(), juce::dontSendNotification);
+    {
+        const int si = (int) paramValue (processor, "scale");
+        const auto nm = si == MelodyRipperProcessor::getCustomScaleIndex() ? juce::String ("Custom") : MelodyRipperProcessor::getScaleName (si);
+        if (scaleBtn.getButtonText() != nm) scaleBtn.setButtonText (nm);
+    }
 
     const auto ct = processor.getChordText();
     if (ct != shownChord) { shownChord = ct; repaint (0, 0, kW, 56); }
@@ -1566,40 +1941,46 @@ void MelodyRipperEditor::paint (juce::Graphics& g)
 void MelodyRipperEditor::resized()
 {
     modeSwitch.setBounds (390, 13, 210, 30);
-    previewBtn.setBounds (650, 15, 100, 26);
+    playBtn.setBounds (626, 13, 150, 30);
     themeBox.setBounds (830, 15, 110, 26);
 
     const int cy = 80, ch = 26;
     int x = 20;
     auto place = [&] (juce::ComboBox& b, int w) { b.setBounds (x, cy, w, ch); x += w + 14; };
-    place (genreBox, 150);
-    place (keyBox, 70);
-    place (scaleBox, 150);
-    place (eraBox, 130);
-    place (sourceBox, 150);
-    place (outputBox, 150);
+    auto placeB = [&] (juce::Component& b, int w) { b.setBounds (x, cy, w, ch); x += w + 12; };
+    place (genreBox, 128); x -= 2;
+    place (keyBox, 60); x -= 2;
+    placeB (scaleBtn, 150);
+    place (eraBox, 112); x -= 2;
+    place (sourceBox, 126); x -= 2;
+    place (outputBox, 130); x -= 2;
+    place (lengthBox, 110);
+    scaleBox.setBounds (0, 0, 1, 1);
 
     // melody panel
     mlibBox.setBounds (36, 152, 196, 26);
     instrumentBox.setBounds (242, 152, 128, 26);
-    wheel.setBounds (32, 184, 76, 80);
-    generateBtn.setBounds (114, 190, 256, 26);
-    complexBox.setBounds (114, 234, 122, 26);
-    soundBox.setBounds (246, 234, 124, 26);
+    wheel.setBounds (32, 178, 338, 46);
+    spinTarget.setBounds (36, 246, 150, 26);
+    generateBtn.setBounds (0, 0, 0, 0);
+    complexBox.setBounds (194, 246, 84, 26);
+    soundBox.setBounds (286, 246, 84, 26);
     int kx = 390;
     for (auto* s2 : { &densitySl, &leapSl, &gateSl, &swingSl, &lowOctSl, &rangeSl })
     {
         s2->setBounds (kx, 128, 90, 112);
         kx += 90;
     }
-    volumeSl.setBounds (450, 648, 190, 18);
+    volumeSl.setBounds (440, 648, 140, 18);
+    spaceSl.setBounds (600, 648, 140, 18);
 
     // chords panel
     levelBox.setBounds (36, 152, 140, 26);
-    pickBox.setBounds (186, 152, 210, 26);
-    chordsBox.setBounds (406, 152, 60, 26);
-    barsBox.setBounds (476, 152, 80, 26);
-    newProgBtn.setBounds (566, 152, 120, 26);
+    pickBox.setBounds (186, 152, 160, 26);
+    chordsBox.setBounds (354, 152, 52, 26);
+    barsBox.setBounds (414, 152, 72, 26);
+    newProgBtn.setBounds (494, 152, 90, 26);
+    bookBtn.setBounds (592, 152, 104, 26);
     strumDirBox.setBounds (704, 152, 222, 26);
     strumSl.setBounds (732, 176, 92, 76);
     humSl.setBounds (832, 176, 92, 76);
@@ -1613,6 +1994,7 @@ void MelodyRipperEditor::resized()
     rollMelody.setBounds (20, 278, 920, 346);
     rollChords.setBounds (20, 278, 920, 346);
 
+    overlay.setBounds (getLocalBounds());
     dragMelody.setBounds (20, 630, 250, 34);
     dragChords.setBounds (20, 630, 250, 34);
     saveMelodyBtn.setBounds (280, 630, 150, 34);

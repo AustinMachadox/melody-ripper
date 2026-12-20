@@ -110,22 +110,80 @@ namespace
         return m;
     }
 
+    struct ScaleDef { const char* name; int cats; int mask; };
+    // categories: 0 Essentials, 1 Modes, 2 Minor colours, 3 Pentatonic and blues, 4 Jazz, 5 Around the world,
+    //             6 Symmetric and strange, 7 Indian melakarta.   (the first 8 keep the old order on purpose)
+    constexpr int C_ESS = 1, C_MOD = 2, C_MIN = 4, C_PEN = 8, C_JAZ = 16, C_WLD = 32, C_SYM = 64, C_IND = 128;
+    const std::vector<ScaleDef>& scaleCatalog()
+    {
+        static const std::vector<ScaleDef> t = {
+            { "Major",                 C_ESS,                    maskOf ({ 0, 2, 4, 5, 7, 9, 11 }) },
+            { "Minor",                 C_ESS | C_MIN,            maskOf ({ 0, 2, 3, 5, 7, 8, 10 }) },
+            { "Dorian",                C_ESS | C_MOD | C_MIN,    maskOf ({ 0, 2, 3, 5, 7, 9, 10 }) },
+            { "Mixolydian",            C_ESS | C_MOD,            maskOf ({ 0, 2, 4, 5, 7, 9, 10 }) },
+            { "Major pentatonic",      C_ESS | C_PEN,            maskOf ({ 0, 2, 4, 7, 9 }) },
+            { "Minor pentatonic",      C_ESS | C_PEN | C_MIN,    maskOf ({ 0, 3, 5, 7, 10 }) },
+            { "Harmonic minor",        C_ESS | C_MIN,            maskOf ({ 0, 2, 3, 5, 7, 8, 11 }) },
+            { "Blues",                 C_ESS | C_PEN,            maskOf ({ 0, 3, 5, 6, 7, 10 }) },
+            { "Phrygian",              C_ESS | C_MOD | C_MIN,    maskOf ({ 0, 1, 3, 5, 7, 8, 10 }) },
+            { "Lydian",                C_ESS | C_MOD,            maskOf ({ 0, 2, 4, 6, 7, 9, 11 }) },
+            { "Locrian",               C_MOD,                    maskOf ({ 0, 1, 3, 5, 6, 8, 10 }) },
+            { "Melodic minor",         C_ESS | C_MIN | C_JAZ,    maskOf ({ 0, 2, 3, 5, 7, 9, 11 }) },
+            { "Phrygian natural 6",    C_MOD | C_MIN,            maskOf ({ 0, 1, 3, 5, 7, 9, 10 }) },
+            { "Lydian augmented",      C_MOD,                    maskOf ({ 0, 2, 4, 6, 8, 9, 11 }) },
+            { "Lydian dominant",       C_MOD | C_JAZ,            maskOf ({ 0, 2, 4, 6, 7, 9, 10 }) },
+            { "Mixolydian flat 6",     C_MOD,                    maskOf ({ 0, 2, 4, 5, 7, 8, 10 }) },
+            { "Locrian natural 2",     C_MOD | C_JAZ,            maskOf ({ 0, 2, 3, 5, 6, 8, 10 }) },
+            { "Altered",               C_MOD | C_JAZ,            maskOf ({ 0, 1, 3, 4, 6, 8, 10 }) },
+            { "Phrygian dominant",     C_MOD | C_WLD,            maskOf ({ 0, 1, 4, 5, 7, 8, 10 }) },
+            { "Harmonic major",        C_MOD,                    maskOf ({ 0, 2, 4, 5, 7, 8, 11 }) },
+            { "Double harmonic",       C_WLD,                    maskOf ({ 0, 1, 4, 5, 7, 8, 11 }) },
+            { "Hungarian minor",       C_MIN | C_WLD,            maskOf ({ 0, 2, 3, 6, 7, 8, 11 }) },
+            { "Neapolitan minor",      C_MIN,                    maskOf ({ 0, 1, 3, 5, 7, 8, 11 }) },
+            { "Neapolitan major",      C_MIN,                    maskOf ({ 0, 1, 3, 5, 7, 9, 11 }) },
+            { "Major blues",           C_PEN,                    maskOf ({ 0, 2, 3, 4, 7, 9 }) },
+            { "Egyptian",              C_PEN | C_WLD,            maskOf ({ 0, 2, 5, 7, 10 }) },
+            { "Minor six pentatonic",  C_PEN,                    maskOf ({ 0, 3, 5, 7, 9 }) },
+            { "Dominant pentatonic",   C_PEN,                    maskOf ({ 0, 2, 4, 7, 10 }) },
+            { "Hirajoshi",             C_WLD | C_PEN,            maskOf ({ 0, 2, 3, 7, 8 }) },
+            { "In Sen",                C_WLD,                    maskOf ({ 0, 1, 5, 7, 10 }) },
+            { "Iwato",                 C_WLD,                    maskOf ({ 0, 1, 5, 6, 10 }) },
+            { "Yo",                    C_WLD,                    maskOf ({ 0, 2, 5, 7, 9 }) },
+            { "Kumoi",                 C_WLD,                    maskOf ({ 0, 2, 3, 7, 9 }) },
+            { "Miyako-bushi",          C_WLD,                    maskOf ({ 0, 1, 5, 7, 8 }) },
+            { "Pelog",                 C_WLD,                    maskOf ({ 0, 1, 3, 7, 8 }) },
+            { "Chinese",               C_WLD,                    maskOf ({ 0, 4, 6, 7, 11 }) },
+            { "Persian",               C_WLD,                    maskOf ({ 0, 1, 4, 5, 6, 8, 11 }) },
+            { "Hungarian gypsy",       C_WLD,                    maskOf ({ 0, 2, 3, 6, 7, 8, 10 }) },
+            { "Romanian minor",        C_WLD | C_MIN,            maskOf ({ 0, 2, 3, 6, 7, 9, 10 }) },
+            { "Bebop dominant",        C_JAZ,                    maskOf ({ 0, 2, 4, 5, 7, 9, 10, 11 }) },
+            { "Bebop major",           C_JAZ,                    maskOf ({ 0, 2, 4, 5, 7, 8, 9, 11 }) },
+            { "Bebop dorian",          C_JAZ,                    maskOf ({ 0, 2, 3, 4, 5, 7, 9, 10 }) },
+            { "Half-whole diminished", C_JAZ | C_SYM,            maskOf ({ 0, 1, 3, 4, 6, 7, 9, 10 }) },
+            { "Whole-half diminished", C_JAZ | C_SYM,            maskOf ({ 0, 2, 3, 5, 6, 8, 9, 11 }) },
+            { "Whole tone",            C_SYM,                    maskOf ({ 0, 2, 4, 6, 8, 10 }) },
+            { "Augmented",             C_SYM,                    maskOf ({ 0, 3, 4, 7, 8, 11 }) },
+            { "Prometheus",            C_SYM,                    maskOf ({ 0, 2, 4, 6, 9, 10 }) },
+            { "Tritone",               C_SYM,                    maskOf ({ 0, 1, 4, 6, 7, 10 }) },
+            { "Leading whole tone",    C_SYM,                    maskOf ({ 0, 2, 4, 6, 8, 10, 11 }) },
+            { "Enigmatic",             C_SYM,                    maskOf ({ 0, 1, 4, 6, 8, 10, 11 }) },
+            { "Messiaen mode 3",       C_SYM,                    maskOf ({ 0, 2, 3, 4, 6, 7, 8, 10, 11 }) },
+            { "Messiaen mode 4",       C_SYM,                    maskOf ({ 0, 1, 2, 5, 6, 7, 8, 11 }) },
+            { "Chromatic",             C_SYM,                    maskOf ({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }) },
+            { "Todi",                  C_IND,                    maskOf ({ 0, 1, 3, 6, 7, 8, 11 }) },
+            { "Marva",                 C_IND,                    maskOf ({ 0, 1, 4, 6, 7, 9, 11 }) },
+            { "Purvi",                 C_IND,                    maskOf ({ 0, 1, 4, 6, 7, 8, 11 }) },
+            { "Custom",                0,                        maskOf ({ 0, 2, 4, 5, 7, 9, 11 }) },
+        };
+        return t;
+    }
     int scaleMask (int idx)
     {
-        static const std::array<int, 8> masks = {{
-            maskOf ({ 0, 2, 4, 5, 7, 9, 11 }),   // Major
-            maskOf ({ 0, 2, 3, 5, 7, 8, 10 }),   // Minor
-            maskOf ({ 0, 2, 3, 5, 7, 9, 10 }),   // Dorian
-            maskOf ({ 0, 2, 4, 5, 7, 9, 10 }),   // Mixolydian
-            maskOf ({ 0, 2, 4, 7, 9 }),          // Pentatonic Major
-            maskOf ({ 0, 3, 5, 7, 10 }),         // Pentatonic Minor
-            maskOf ({ 0, 2, 3, 5, 7, 8, 11 }),   // Harmonic Minor
-            maskOf ({ 0, 3, 5, 6, 7, 10 }),      // Blues
-        }};
-        return masks[(size_t) juce::jlimit (0, 7, idx)];
+        const auto& t = scaleCatalog();
+        return t[(size_t) juce::jlimit (0, (int) t.size() - 1, idx)].mask;
     }
-
-    bool isMinorScale (int idx) { return idx == 1 || idx == 2 || idx == 5 || idx == 6 || idx == 7; }
+    bool isMinorMask (int m) { return ((m >> 3) & 1) && ! ((m >> 4) & 1); }
+    bool isMinorScale (int idx) { return isMinorMask (scaleMask (idx)); }
 
     const char* scaleNamesArr[8] = { "Major", "Minor", "Dorian", "Mixolydian", "Pentatonic Major",
                                      "Pentatonic Minor", "Harmonic Minor", "Blues" };
@@ -191,6 +249,96 @@ namespace
         const int span = juce::jmax (11, high - low);
         low = juce::jlimit (I.lo, juce::jmax (I.lo, I.hi - 11), low);
         high = juce::jmin (I.hi, low + span);
+    }
+
+
+    // ============================================================ Songbook
+    // Progressions written relative to the tonic (semitones, chord type); they are shown and played in the chosen key.
+    // Categories (bit): 0 All-time greats, 1 Hip hop and trap, 2 R&B and soul, 3 Pop, 4 Jazz, 5 Gospel, 6 Blues,
+    // 7 Rock, 8 Electronic, 9 Latin and Afro, 10 Dark and cinematic, 11 Lo-fi and dreamy, 12 Classical, 13 Off the map
+    struct BookCh { int semi; int type; };
+    struct BookProg { const char* name; const char* sub; int cats; bool minor; std::vector<BookCh> ch; };
+    constexpr int B_GR = 1, B_HH = 2, B_RB = 4, B_POP = 8, B_JZ = 16, B_GS = 32, B_BL = 64, B_RK = 128, B_EL = 256,
+                  B_LA = 512, B_DK = 1024, B_LO = 2048, B_CL = 4096, B_OM = 8192;
+
+    const std::vector<BookProg>& bookProgs()
+    {
+        static const std::vector<BookProg> t = {
+            { "The four-chord song", "I-V-vi-IV, the pop standard", B_GR | B_POP | B_RK, false, { {0,T_MAJ}, {7,T_MAJ}, {9,T_MIN}, {5,T_MAJ} } },
+            { "The four-chord song, from the minor", "vi-IV-I-V", B_GR | B_POP | B_EL, true, { {0,T_MIN}, {8,T_MAJ}, {3,T_MAJ}, {10,T_MAJ} } },
+            { "Fifties doo-wop", "I-vi-IV-V, Stand By Me style", B_GR | B_POP | B_RB, false, { {0,T_MAJ}, {9,T_MIN}, {5,T_MAJ}, {7,T_MAJ} } },
+            { "Rock and roll", "I-IV-V-IV", B_GR | B_RK | B_BL, false, { {0,T_MAJ}, {5,T_MAJ}, {7,T_MAJ}, {5,T_MAJ} } },
+            { "Pachelbel canon", "I-V-vi-iii-IV-I-IV-V", B_GR | B_CL | B_POP, false, { {0,T_MAJ}, {7,T_MAJ}, {9,T_MIN}, {4,T_MIN}, {5,T_MAJ}, {0,T_MAJ}, {5,T_MAJ}, {7,T_MAJ} } },
+            { "Epic minor", "i-VI-III-VII", B_GR | B_POP | B_EL | B_DK | B_HH, true, { {0,T_MIN}, {8,T_MAJ}, {3,T_MAJ}, {10,T_MAJ} } },
+            { "Andalusian cadence", "i-VII-VI-V, flamenco and beyond", B_GR | B_LA | B_DK, true, { {0,T_MIN}, {10,T_MAJ}, {8,T_MAJ}, {7,T_MAJ} } },
+            { "Rock anthem", "I-bVII-IV-I", B_GR | B_RK, false, { {0,T_MAJ}, {10,T_MAJ}, {5,T_MAJ}, {0,T_MAJ} } },
+            { "Grunge power", "I-IV-bIII-bVI", B_RK | B_GR, false, { {0,T_MAJ}, {5,T_MAJ}, {3,T_MAJ}, {8,T_MAJ} } },
+            { "Epic lift", "I-bVI-bVII-I", B_RK | B_DK | B_EL, false, { {0,T_MAJ}, {8,T_MAJ}, {10,T_MAJ}, {0,T_MAJ} } },
+            { "Hotel-style eight", "i-V-bVII-IV-bVI-bIII-iv-V", B_GR | B_RK, true, { {0,T_MIN}, {7,T_MAJ}, {10,T_MAJ}, {5,T_MAJ}, {8,T_MAJ}, {3,T_MAJ}, {5,T_MIN}, {7,T_MAJ} } },
+            { "Three chords", "I-IV-V-I, plain and strong", B_GR | B_RK | B_BL, false, { {0,T_MAJ}, {5,T_MAJ}, {7,T_MAJ}, {0,T_MAJ} } },
+            { "Plagal sway", "I-IV, back and forth", B_GS | B_POP, false, { {0,T_MAJ}, {5,T_MAJ}, {0,T_MAJ}, {5,T_MAJ} } },
+            { "Soul stroll", "bVII-IV-I-I", B_RB | B_RK, false, { {10,T_MAJ}, {5,T_MAJ}, {0,T_MAJ}, {0,T_MAJ} } },
+            { "Classic soul", "I-iii-IV-V", B_RB | B_POP, false, { {0,T_MAJ}, {4,T_MIN}, {5,T_MAJ}, {7,T_MAJ} } },
+            { "Gospel walk-up", "I-ii-iii-IV", B_GS | B_RB, false, { {0,T_MAJ}, {2,T_MIN}, {4,T_MIN}, {5,T_MAJ} } },
+            { "Gospel turnaround", "vi-ii-V-I with sevenths", B_GS | B_JZ | B_RB, false, { {9,T_M7}, {2,T_M7}, {7,T_7}, {0,T_MAJ7} } },
+            { "Gospel lift", "I-IV-I-V with added colour", B_GS, false, { {0,T_ADD9}, {5,T_MAJ7}, {0,T_ADD9}, {7,T_SUS4} } },
+            { "Neo-soul glide", "Imaj9-IVmaj9-iii7-vi9", B_RB | B_LO, false, { {0,T_MAJ9}, {5,T_MAJ9}, {4,T_M7}, {9,T_M9} } },
+            { "Slow jam", "ii9-V13-Imaj9-vi9", B_RB | B_JZ, false, { {2,T_M9}, {7,T_13}, {0,T_MAJ9}, {9,T_M9} } },
+            { "Smooth R&B minor", "i9-VImaj7-III-VII", B_RB | B_HH, true, { {0,T_M9}, {8,T_MAJ7}, {3,T_MAJ}, {10,T_MAJ} } },
+            { "Quiet storm", "Imaj7-iii7-vi7-IVmaj7", B_RB | B_LO, false, { {0,T_MAJ7}, {4,T_M7}, {9,T_M7}, {5,T_MAJ7} } },
+            { "Jazz ii-V-I", "Dm7-G7-Cmaj7-Am7", B_JZ | B_GR, false, { {2,T_M7}, {7,T_7}, {0,T_MAJ7}, {9,T_M7} } },
+            { "Rhythm turnaround", "I-vi-ii-V", B_JZ | B_GR, false, { {0,T_MAJ7}, {9,T_M7}, {2,T_M7}, {7,T_7} } },
+            { "Minor ii-V-i", "iim7b5-V7b9-im7-im6", B_JZ | B_DK, true, { {2,T_M7B5}, {7,T_7B9}, {0,T_M7}, {0,T_M6} } },
+            { "Falling leaves cycle", "Circle of fourths in a minor key", B_JZ | B_GR, true, { {5,T_M7}, {10,T_7}, {3,T_MAJ7}, {8,T_MAJ7}, {2,T_M7B5}, {7,T_7}, {0,T_M7} } },
+            { "Backdoor", "iv7-bVII7-Imaj7", B_JZ | B_OM, false, { {5,T_M7}, {10,T_7}, {0,T_MAJ7}, {0,T_MAJ7} } },
+            { "Tritone swap", "ii7-bII7-Imaj7", B_JZ | B_OM, false, { {2,T_M7}, {1,T_7}, {0,T_MAJ7}, {0,T_MAJ7} } },
+            { "Bossa nova", "Imaj7-ii7-iii7-ii7", B_JZ | B_LA | B_LO, false, { {0,T_MAJ7}, {2,T_M7}, {4,T_M7}, {2,T_M7} } },
+            { "Descending sevenths", "IVmaj7-iii7-ii7-Imaj7", B_LO | B_JZ, false, { {5,T_MAJ7}, {4,T_M7}, {2,T_M7}, {0,T_MAJ7} } },
+            { "Circle of thirds", "iii7-vi7-ii7-V7", B_JZ | B_LO, false, { {4,T_M7}, {9,T_M7}, {2,T_M7}, {7,T_7} } },
+            { "Eight-bar blues", "I7-V7-IV7-IV7-I7-V7-I7-V7", B_BL | B_GR, false, { {0,T_7}, {7,T_7}, {5,T_7}, {5,T_7}, {0,T_7}, {7,T_7}, {0,T_7}, {7,T_7} } },
+            { "Blues turnaround", "I7-IV7-I7-V7", B_BL | B_RK, false, { {0,T_7}, {5,T_7}, {0,T_7}, {7,T_7} } },
+            { "Minor blues", "i7-iv7-i7-V7", B_BL | B_DK, true, { {0,T_M7}, {5,T_M7}, {0,T_M7}, {7,T_7} } },
+            { "Boom bap smoke", "i9-iv9-i9-V7b9", B_HH | B_LO | B_JZ, true, { {0,T_M9}, {5,T_M9}, {0,T_M9}, {7,T_7B9} } },
+            { "Dark trap", "i-VI, two chords on repeat", B_HH | B_DK, true, { {0,T_MIN}, {8,T_MAJ}, {0,T_MIN}, {8,T_MAJ} } },
+            { "Phrygian trap", "i-bII", B_HH | B_DK, true, { {0,T_MIN}, {1,T_MAJ}, {0,T_MIN}, {1,T_MAJ} } },
+            { "Melodic trap", "i-VI-III-VII, with sevenths", B_HH | B_EL, true, { {0,T_M7}, {8,T_MAJ7}, {3,T_MAJ7}, {10,T_7} } },
+            { "G-funk sevenths", "im7-ivm7-im7-V7", B_HH | B_RB, true, { {0,T_M7}, {5,T_M7}, {0,T_M7}, {7,T_7} } },
+            { "Soul sample loop", "iim9-V13", B_HH | B_RB | B_LO, false, { {2,T_M9}, {7,T_13}, {2,T_M9}, {7,T_13} } },
+            { "Hip hop soul", "i-bVII-bVI-bVII", B_HH | B_RB, true, { {0,T_MIN}, {10,T_MAJ}, {8,T_MAJ}, {10,T_MAJ} } },
+            { "Perreo loop", "i-VI-III-VII", B_LA | B_HH, true, { {0,T_MIN}, {8,T_MAJ}, {3,T_MAJ}, {10,T_MAJ} } },
+            { "Bachata", "I-vi-IV-V", B_LA | B_POP, false, { {0,T_MAJ}, {9,T_MIN}, {5,T_MAJ}, {7,T_MAJ} } },
+            { "Son montuno", "I-IV-V-IV", B_LA, false, { {0,T_MAJ}, {5,T_MAJ}, {7,T_MAJ}, {5,T_MAJ} } },
+            { "Highlife swing", "I-IV-V, bright and bouncy", B_LA | B_POP, false, { {0,T_MAJ}, {5,T_MAJ}, {0,T_MAJ}, {7,T_MAJ} } },
+            { "Afro-pop", "vi-V-IV-V", B_LA | B_POP, true, { {0,T_MIN}, {10,T_MAJ}, {8,T_MAJ}, {10,T_MAJ} } },
+            { "Soulful house", "i9-iv9, jacking along", B_EL | B_LA | B_LO, true, { {0,T_M9}, {5,T_M9}, {0,T_M9}, {10,T_9} } },
+            { "Trance lift", "vi-V-IV-V", B_EL | B_POP, true, { {0,T_MIN}, {10,T_MAJ}, {8,T_MAJ}, {10,T_MAJ} } },
+            { "Future bass", "IVmaj7-V-iii7-vi7", B_EL | B_POP | B_OM, false, { {5,T_MAJ7}, {7,T_MAJ}, {4,T_M7}, {9,T_M7} } },
+            { "Royal road", "IVmaj7-V7-iii7-vi", B_POP | B_OM, false, { {5,T_MAJ7}, {7,T_7}, {4,T_M7}, {9,T_MIN} } },
+            { "Synthwave drive", "vi-IV-I-V, neon lights", B_EL | B_POP, true, { {0,T_MIN}, {8,T_MAJ}, {3,T_MAJ}, {10,T_MAJ} } },
+            { "Pop ballad", "I-iii-vi-IV", B_POP, false, { {0,T_MAJ}, {4,T_MIN}, {9,T_MIN}, {5,T_MAJ} } },
+            { "Singer-songwriter", "I-V-vi-iii-IV-I-IV-V", B_POP | B_GR, false, { {0,T_MAJ}, {7,T_MAJ}, {9,T_MIN}, {4,T_MIN}, {5,T_MAJ}, {0,T_MAJ}, {5,T_MAJ}, {7,T_MAJ} } },
+            { "Bright pop", "I-V-IV-V", B_POP, false, { {0,T_MAJ}, {7,T_MAJ}, {5,T_MAJ}, {7,T_MAJ} } },
+            { "Pop minor turn", "i-iv-VI-V", B_POP | B_DK, true, { {0,T_MIN}, {5,T_MIN}, {8,T_MAJ}, {7,T_MAJ} } },
+            { "Cinematic rise", "i-VI-VII-i", B_DK | B_EL, true, { {0,T_MIN}, {8,T_MAJ}, {10,T_MAJ}, {0,T_MIN} } },
+            { "Film noir", "i-bVI-iv-V", B_DK | B_JZ, true, { {0,T_MIN}, {8,T_MAJ}, {5,T_MIN}, {7,T_MAJ} } },
+            { "Spy line", "i-i(maj7)-i7-i6, a chromatic slide", B_DK | B_OM, true, { {0,T_MIN}, {0,T_MMAJ7}, {0,T_M7}, {0,T_M6} } },
+            { "Tension and release", "i-bII-i-bVII", B_DK | B_OM, true, { {0,T_MIN}, {1,T_MAJ}, {0,T_MIN}, {10,T_MAJ} } },
+            { "Lament", "i-bVII-bVI-V, a falling bass", B_DK | B_CL, true, { {0,T_MIN}, {10,T_MAJ}, {8,T_MAJ}, {7,T_7} } },
+            { "Dreamy drift", "Imaj7-IVmaj7, slow", B_LO | B_POP, false, { {0,T_MAJ7}, {5,T_MAJ7}, {0,T_MAJ7}, {5,T_MAJ7} } },
+            { "Rainy day", "vi9-IVmaj9-Imaj9-V6", B_LO, true, { {0,T_M9}, {8,T_MAJ9}, {3,T_MAJ9}, {10,T_9} } },
+            { "Sleepy circle", "iii7-vi7-ii7-V7", B_LO | B_JZ, false, { {4,T_M7}, {9,T_M7}, {2,T_M7}, {7,T_7} } },
+            { "Lo-fi nostalgia", "ii7-V7-iii7-vi7", B_LO | B_JZ, false, { {2,T_M7}, {7,T_7}, {4,T_M7}, {9,T_M7} } },
+            { "Romanesca", "III-VII-i-V", B_CL | B_GR, true, { {3,T_MAJ}, {10,T_MAJ}, {0,T_MIN}, {7,T_MAJ} } },
+            { "Falling fifths", "i-iv-VII-III-VI-ii-V-i", B_CL | B_JZ, true, { {0,T_MIN}, {5,T_MIN}, {10,T_MAJ}, {3,T_MAJ}, {8,T_MAJ}, {2,T_DIM}, {7,T_MAJ}, {0,T_MIN} } },
+            { "Classic cadence", "I-IV-V-I", B_CL | B_GR, false, { {0,T_MAJ}, {5,T_MAJ}, {7,T_MAJ}, {0,T_MAJ} } },
+            { "Amen", "IV-I, the plagal cadence", B_CL | B_GS, false, { {5,T_MAJ}, {0,T_MAJ}, {5,T_MAJ}, {0,T_MAJ} } },
+            { "Float", "I-II, Lydian", B_OM | B_LO, false, { {0,T_MAJ7}, {2,T_MAJ}, {0,T_MAJ7}, {2,T_MAJ} } },
+            { "Mixolydian vamp", "I-bVII", B_OM | B_RK, false, { {0,T_MAJ}, {10,T_MAJ}, {0,T_MAJ}, {10,T_MAJ} } },
+            { "Chromatic mediants", "I-bIII-bVI-V", B_OM | B_DK, false, { {0,T_MAJ}, {3,T_MAJ}, {8,T_MAJ}, {7,T_MAJ} } },
+            { "Parallel sevenths", "Imaj7-bIIImaj7-bVImaj7-bVIImaj7", B_OM | B_EL, false, { {0,T_MAJ7}, {3,T_MAJ7}, {8,T_MAJ7}, {10,T_MAJ7} } },
+            { "Suspended sky", "Isus2-IVsus2-vi-Vsus4", B_OM | B_LO | B_POP, false, { {0,T_SUS2}, {5,T_SUS2}, {9,T_MIN}, {7,T_SUS4} } },
+        };
+        return t;
     }
 
     // ================================================================== eras
@@ -452,7 +600,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     StringArray eraNames;
     for (auto* e : eraNamesArr) eraNames.add (e);
     StringArray scaleNames;
-    for (auto* s : scaleNamesArr) scaleNames.add (s);
+    for (const auto& s : scaleCatalog()) scaleNames.add (s.name);
 
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "genre", 1 }, "Genre", genreNames, 0));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "theme", 1 }, "Color",
@@ -471,6 +619,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
 
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "complex", 1 }, "Melody complexity",
                     StringArray { "Simple", "Medium", "Complex" }, 1));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "length", 1 }, "Clip length",
+                    StringArray { "Auto", "4 bars", "8 bars", "12 bars", "16 bars", "24 bars", "32 bars" }, 0));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "scalemask", 1 }, "Custom scale notes", 0, 4095, 2741));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "space", 1 }, "Built-in reverb", 0, 100, 22));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "instrument", 1 }, "Instrument", getInstrumentNames(), 0));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "sound", 1 }, "Built-in sound", getSoundNames(), 1));
     layout.add (std::make_unique<AudioParameterInt> (ParameterID { "volume", 1 }, "Built-in volume", 0, 100, 70));
@@ -504,7 +656,7 @@ juce::StringArray MelodyRipperProcessor::getInstrumentNames()
 
 juce::StringArray MelodyRipperProcessor::getSoundNames()
 {
-    return { "Off (use other plugin)", "Auto (match)", "Keys", "Guitar", "Synth lead", "Pluck", "Bells", "Bass", "Pad", "Flute" };
+    return { "Off (use other plugin)", "Auto", "Grand piano", "Guitar", "Synth lead", "Pluck", "Bells", "Bass", "Soft pad", "Flute", "Electric piano", "Strings", "Marimba", "Brass" };
 }
 
 juce::StringArray MelodyRipperProcessor::getNoteNames()
@@ -535,12 +687,79 @@ juce::String MelodyRipperProcessor::getGenreTempoText (int genreIndex)
 
 bool MelodyRipperProcessor::isMinorScaleIndex (int scaleIndex) { return isMinorScale (scaleIndex); }
 
+int MelodyRipperProcessor::getScaleCount() { return (int) scaleCatalog().size(); }
+juce::String MelodyRipperProcessor::getScaleName (int i) { return scaleCatalog()[(size_t) juce::jlimit (0, getScaleCount() - 1, i)].name; }
+int MelodyRipperProcessor::getScaleCategoryMask (int i) { return scaleCatalog()[(size_t) juce::jlimit (0, getScaleCount() - 1, i)].cats; }
+int MelodyRipperProcessor::getScaleIntervals (int i) { return scaleCatalog()[(size_t) juce::jlimit (0, getScaleCount() - 1, i)].mask; }
+int MelodyRipperProcessor::getCustomScaleIndex() { return getScaleCount() - 1; }
+int MelodyRipperProcessor::getBookCount() { return (int) bookProgs().size(); }
+juce::StringArray MelodyRipperProcessor::getBookCategories()
+{
+    return { "Everything", "All-time greats", "Hip hop and trap", "R&B and soul", "Pop", "Jazz", "Gospel", "Blues", "Rock",
+             "Electronic", "Latin and Afro", "Dark and cinematic", "Lo-fi and dreamy", "Classical", "Off the map" };
+}
+MelodyRipperProcessor::BookInfo MelodyRipperProcessor::getBookInfo (int i)
+{
+    BookInfo b;
+    const auto& t = bookProgs();
+    if (i < 0 || i >= (int) t.size()) return b;
+    const auto& p = t[(size_t) i];
+    b.name = p.name; b.sub = p.sub; b.cats = p.cats; b.minor = p.minor;
+    for (const auto& c : p.ch) b.chords.push_back ({ c.semi, c.type });
+    return b;
+}
+
+// Loads a Songbook progression into the plugin (in the current key) and rebuilds everything from it.
+void MelodyRipperProcessor::loadBookProgression (int index)
+{
+    const auto info = getBookInfo (index);
+    if (info.chords.empty()) return;
+    const int n = juce::jmin (8, (int) info.chords.size());
+    {
+        juce::SpinLock::ScopedLockType sl (clipLock);
+        bookChords.assign (info.chords.begin(), info.chords.begin() + n);
+        bookActive = true;
+    }
+    setParamValue ("source", 1.0f);
+    setParamValue ("chords", (float) (n - 1));
+    if (info.minor != scaleIsMinor()) setParamValue ("scale", info.minor ? 1.0f : 0.0f);
+    { juce::SpinLock::ScopedLockType sl2 (clipLock); barSalt.fill (0); }
+
+    juce::SpinLock::ScopedLockType sl (clipLock);
+    regenerateProgressionLocked();
+    regenerateMelodyLocked (true);
+    lastProgSig = currentProgSig();
+    lastLayoutSig = currentLayoutSig();
+    lastMelSig = currentMelSig();
+}
+
+juce::StringArray MelodyRipperProcessor::getScaleCategories()
+{
+    return { "Essentials", "Modes", "Minor colours", "Pentatonic and blues", "Jazz", "Around the world", "Symmetric and strange", "Indian melakarta" };
+}
+
+int MelodyRipperProcessor::scaleRel() const
+{
+    const int idx = readInt (scaleP);
+    if (idx == getCustomScaleIndex()) return (readInt (scaleMaskP) & 0xfff) | 1;
+    return scaleMask (idx);
+}
+bool MelodyRipperProcessor::scaleIsMinor() const { return isMinorMask (scaleRel()); }
+int MelodyRipperProcessor::totalBarsSetting() const
+{
+    static const int bars[7] = { 0, 4, 8, 12, 16, 24, 32 };
+    return bars[juce::jlimit (0, 6, readInt (lengthP))];
+}
+
 MelodyRipperProcessor::MelodyRipperProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     genreP    = apvts.getRawParameterValue ("genre");
     complexP  = apvts.getRawParameterValue ("complex");
+    lengthP   = apvts.getRawParameterValue ("length");
+    scaleMaskP = apvts.getRawParameterValue ("scalemask");
+    spaceP    = apvts.getRawParameterValue ("space");
     instrumentP = apvts.getRawParameterValue ("instrument");
     soundP    = apvts.getRawParameterValue ("sound");
     volumeP   = apvts.getRawParameterValue ("volume");
@@ -581,6 +800,8 @@ MelodyRipperProcessor::MelodyRipperProcessor()
 void MelodyRipperProcessor::prepareToPlay (double sr, int)
 {
     sampleRate = sr;
+    reverb.setSampleRate (sr);
+    reverb.reset();
     freeRunPpq = 0.0;
     for (auto& a : active) a.used = false;
 }
@@ -593,13 +814,13 @@ bool MelodyRipperProcessor::isBusesLayoutSupported (const BusesLayout& layouts) 
 
 std::array<int, 8> MelodyRipperProcessor::currentProgSig() const
 {
-    return { readInt (genreP), readInt (keyP), isMinorScale (readInt (scaleP)) ? 1 : 0, readInt (levelP),
+    return { readInt (genreP), readInt (keyP), scaleIsMinor() ? 1 : 0, readInt (levelP),
              readInt (pickP), readInt (eraP), readInt (chordsP), readInt (progSeedP) };
 }
 
-std::array<int, 2> MelodyRipperProcessor::currentLayoutSig() const
+std::array<int, 3> MelodyRipperProcessor::currentLayoutSig() const
 {
-    return { readInt (barsP), readInt (sourceP) };
+    return { readInt (barsP), readInt (sourceP), readInt (lengthP) };
 }
 
 std::array<int, 3> MelodyRipperProcessor::currentChordSig() const
@@ -642,7 +863,8 @@ std::array<int, 11> MelodyRipperProcessor::currentMelSig() const
 {
     return { readInt (densityP), readInt (leapP), readInt (gateP), readInt (swingP),
              readInt (lowOctP) * 10 + readInt (rangeP), readInt (seedP), readInt (mlibP),
-             readInt (scaleP), readInt (genreP), readInt (complexP), readInt (instrumentP) };
+             readInt (scaleP) * 4096 + (readInt (scaleP) == getCustomScaleIndex() ? (readInt (scaleMaskP) & 0xfff) : 0),
+             readInt (genreP), readInt (complexP), readInt (instrumentP) };
 }
 
 int MelodyRipperProcessor::effectiveBarsPerChord() const
@@ -659,7 +881,7 @@ int MelodyRipperProcessor::activeBarsPerChord() const
 
 int MelodyRipperProcessor::getScalePitchClassMask() const
 {
-    return rotateMask (scaleMask (readInt (scaleP)), readInt (keyP));
+    return rotateMask (scaleRel(), readInt (keyP));
 }
 
 juce::StringArray MelodyRipperProcessor::getProgressionChoices() const
@@ -672,7 +894,7 @@ juce::StringArray MelodyRipperProcessor::getProgressionChoices() const
     }
     else
     {
-        for (const auto& b : bankFor (isMinorScale (readInt (scaleP)))) out.add (b.name);
+        for (const auto& b : bankFor (scaleIsMinor())) out.add (b.name);
     }
     return out;
 }
@@ -722,11 +944,25 @@ void MelodyRipperProcessor::regenerateProgressionLocked()
 {
     const int gi = juce::jlimit (0, numGenres - 1, readInt (genreP));
     const int key = readInt (keyP);
-    const bool minor = isMinorScale (readInt (scaleP));
+    const bool minor = scaleIsMinor();
     const int level = juce::jlimit (0, 3, readInt (levelP));
     const int era = readInt (eraP);
     const int pick = readInt (pickP);
     const int count = juce::jlimit (1, 8, readInt (chordsP) + 1);
+
+    if (bookActive && ! bookChords.empty())
+    {
+        slotCount = juce::jmin (8, (int) bookChords.size());
+        for (int i = 0; i < slotCount; ++i)
+        {
+            ChordSlot cs;
+            cs.root = (key + bookChords[(size_t) i].first) % 12;
+            cs.type = juce::jlimit (0, numChordTypes - 1, bookChords[(size_t) i].second);
+            cs.mask = maskFor (cs.root, cs.type);
+            slots[(size_t) i] = cs;
+        }
+        return;
+    }
 
     juce::Random rng ((juce::int64) (progSeedFor (readInt (progSeedP), gi, level, era, pick) & 0x7fffffffffffffffULL));
 
@@ -800,7 +1036,7 @@ bool MelodyRipperProcessor::syncSongParams()
     }
 
     const Song& s = songsReady()[(size_t) idx];
-    if (s.minor != isMinorScale (readInt (scaleP)))
+    if (s.minor != scaleIsMinor())
     {
         setParamValue ("scale", (float) (s.minor ? (s.scaleHint >= 0 ? s.scaleHint : 1) : 0));
         return true;
@@ -832,26 +1068,30 @@ void MelodyRipperProcessor::rebuildChordNotesLocked()
         for (int i = 0; i < n; ++i) act[(size_t) i] = slots[(size_t) i];
     }
 
-    for (int i = 0; i < n; ++i)
-        addVoicedChordLocked (act[(size_t) i], i * bpc * 4.0, bpc * 4.0, i);
+    if (n == 0) return;
+    const int blocks = (clipBars + bpc - 1) / bpc;
+    for (int b = 0; b < blocks; ++b)
+        addVoicedChordLocked (act[(size_t) (b % n)], b * bpc * 4.0, bpc * 4.0, b % n);
 }
 
 void MelodyRipperProcessor::rebuildChordNotesForSlotLocked (int slot)
 {
     if (slot < 0 || slot >= slotCount) return;
     const int bpc = effectiveBarsPerChord();
-    const double t0 = slot * bpc * 4.0, t1 = t0 + bpc * 4.0;
+    const int blocks = (clipBars + bpc - 1) / bpc;
 
     int w = 0;
     for (int i = 0; i < chordNoteCount; ++i)
     {
         const auto& n = chordNotes[(size_t) i];
-        if (n.start >= t0 - 1.0e-6 && n.start < t1 - 1.0e-6) continue;
+        const int block = (int) std::floor ((n.start + 1.0e-6) / (bpc * 4.0));
+        if (block % slotCount == slot) continue;
         chordNotes[(size_t) w++] = n;
     }
     chordNoteCount = w;
 
-    addVoicedChordLocked (slots[(size_t) slot], t0, bpc * 4.0, slot);
+    for (int b = slot; b < blocks; b += slotCount)
+        addVoicedChordLocked (slots[(size_t) slot], b * bpc * 4.0, bpc * 4.0, slot);
 }
 
 // After the user edits chord notes by hand, work out which chord each bar now holds.
@@ -902,7 +1142,11 @@ void MelodyRipperProcessor::regenerateMelodyLocked (bool rebuildChords)
         for (int i = 0; i < n; ++i) chords[(size_t) i] = slots[(size_t) i];
     }
 
-    clipBars = juce::jlimit (1, 8, n * bpc);
+    {
+        const int fixed = totalBarsSetting();
+        clipBars = (live || fixed == 0) ? juce::jlimit (1, 32, n * bpc) : fixed;
+    }
+    genN = juce::jmax (1, n);
     if (rebuildChords) rebuildChordNotesLocked();
     ++version;
     if (n == 0) return;
@@ -922,11 +1166,11 @@ void MelodyRipperProcessor::regenerateMelodyLocked (bool rebuildChords)
 // re-rolled (barSalt) without touching the others.
 void MelodyRipperProcessor::generateRandomMelodyLocked (const std::array<ChordSlot, 8>& chords, int bpc)
 {
-    const int n = clipBars / juce::jmax (1, bpc);
+    const int n = juce::jmax (1, genN);
     const int genreIdx = juce::jlimit (0, numGenres - 1, readInt (genreP));
     const Genre& g = genres()[(size_t) genreIdx];
     const int key = readInt (keyP);
-    const int sMask = scaleMask (readInt (scaleP));
+    const int sMask = scaleRel();
     const int cx = juce::jlimit (0, 2, readInt (complexP));
     const int inst = juce::jlimit (0, numInst - 1, readInt (instrumentP));
     const Inst& I = insts()[(size_t) inst];
@@ -1033,9 +1277,9 @@ void MelodyRipperProcessor::generateRandomMelodyLocked (const std::array<ChordSl
     std::array<BEv, 48> ev {};
     std::array<int, 96> ladder {};
 
-    for (int bar = 0; bar < clipBars && bar < 8; ++bar)
+    for (int bar = 0; bar < clipBars && bar < 32; ++bar)
     {
-        const ChordSlot& cs = chords[(size_t) (bar / bpc)];
+        const ChordSlot& cs = chords[(size_t) ((bar / juce::jmax (1, bpc)) % n)];
         const bool finalBar = (bar == clipBars - 1);
         const int salt = barSalt[(size_t) bar];
 
@@ -1049,7 +1293,7 @@ void MelodyRipperProcessor::generateRandomMelodyLocked (const std::array<ChordSl
         if (cx == 0)      role = (pos == 3) ? Answer : A;
         else if (cx == 1) role = pos == 1 ? Answer : (pos == 2 ? Sequence : (pos == 3 ? Answer : A));
         else              role = pos == 1 ? Sequence : (pos == 2 ? Answer : (pos == 3 ? Other : A));
-        if (bar >= 4 && cx > 0 && pos == 0) role = Sequence;   // second half lifts the hook
+        if (((bar / 4) % 2) == 1 && cx > 0 && pos == 0) role = Sequence;   // second half lifts the hook
         if (salt != 0) role = A;
 
         Motif base = hook;
@@ -1262,7 +1506,7 @@ void MelodyRipperProcessor::generateTemplateMelodyLocked (const std::array<Chord
 {
     const MelStyle& st = melStyles()[(size_t) juce::jlimit (0, (int) melStyles().size() - 1, templateIndex)];
     const int key = readInt (keyP);
-    const int sMask = scaleMask (readInt (scaleP));
+    const int sMask = scaleRel();
     const int instT = juce::jlimit (0, numInst - 1, readInt (instrumentP));
     const float density = (float) readInt (densityP) / 100.0f;
     const float varBase = (float) readInt (leapP) / 100.0f;
@@ -1273,7 +1517,7 @@ void MelodyRipperProcessor::generateTemplateMelodyLocked (const std::array<Chord
     int high = juce::jmin (127, low + 12 * readInt (rangeP) - 1);
     instrumentRange (instT, low, high);
     const int centre = low + (high - low) / 2;
-    const int n = clipBars / juce::jmax (1, bpc);
+    const int n = juce::jmax (1, genN);
 
     juce::uint64 mix = (juce::uint64) readInt (seedP) * 1000003ULL + (juce::uint64) readInt (mlibP) * 7919ULL
                      + (juce::uint64) readInt (genreP) * 131ULL + (juce::uint64) readInt (scaleP) * 17ULL
@@ -1284,9 +1528,9 @@ void MelodyRipperProcessor::generateTemplateMelodyLocked (const std::array<Chord
     std::array<int, 96> ladder {};
     int ladderCount = 0;
 
-    for (int bar = 0; bar < clipBars && bar < 8; ++bar)
+    for (int bar = 0; bar < clipBars && bar < 32; ++bar)
     {
-        const ChordSlot& cs = chords[(size_t) (bar / bpc)];
+        const ChordSlot& cs = chords[(size_t) ((bar / juce::jmax (1, bpc)) % n)];
         const int salt = barSalt[(size_t) bar];
         juce::Random rng ((juce::int64) ((mix * 6364136223846793005ULL + (juce::uint64) (bar + 1) * 1442695040888963407ULL
                                           + (juce::uint64) salt * 2654435761ULL) & 0x7fffffffffffffffULL));
@@ -1395,6 +1639,7 @@ void MelodyRipperProcessor::setParamValue (const char* id, float value)
 
 void MelodyRipperProcessor::applyGenrePreset (int genreIndex)
 {
+    { juce::SpinLock::ScopedLockType sl (clipLock); bookActive = false; }
     const Genre& g = genres()[(size_t) juce::jlimit (0, numGenres - 1, genreIndex)];
     setParamValue ("scale",   (float) g.scale);
     setParamValue ("density", (float) g.density);
@@ -1418,7 +1663,7 @@ void MelodyRipperProcessor::resetBarSalts()
 void MelodyRipperProcessor::regenerateBar (int bar)
 {
     juce::SpinLock::ScopedLockType sl (clipLock);
-    if (bar < 0 || bar >= clipBars || bar >= 8) return;
+    if (bar < 0 || bar >= clipBars || bar >= 32) return;
 
     const int old = barSalt[(size_t) bar];
     barSalt[(size_t) bar] = 1 + (int) (juce::Random::getSystemRandom().nextInt (100000)) + (old == 0 ? 0 : 0);
@@ -1446,12 +1691,14 @@ void MelodyRipperProcessor::regenerateBar (int bar)
 
 void MelodyRipperProcessor::resetPicks (bool progression, bool melodyToo)
 {
+    if (progression) { juce::SpinLock::ScopedLockType sl (clipLock); bookActive = false; }
     if (progression) setParamValue ("pick", 0.0f);
     if (melodyToo)   setParamValue ("mlib", 0.0f);
 }
 
 void MelodyRipperProcessor::setPick (bool melodyPick, int value)
 {
+    if (! melodyPick) { juce::SpinLock::ScopedLockType sl (clipLock); bookActive = false; }
     setParamValue (melodyPick ? "mlib" : "pick", (float) juce::jlimit (0, 63, value));
 }
 
@@ -1823,6 +2070,20 @@ static int stringToNotes (const juce::String& str, Note* dest, int maxCount)
 
 
 // ================================================================ built-in sounds
+namespace
+{
+    // cheap, accurate-enough sine for a phase in 0..1
+    inline float fsin (float ph)
+    {
+        float x = (ph - std::floor (ph) - 0.5f) * 6.2831853f;   // -pi..pi (shifted by half a turn)
+        const float B = 1.2732395f, C = -0.40528473f;
+        float y = B * x + C * x * std::abs (x);
+        y = 0.225f * (y * std::abs (y) - y) + y;
+        return -y;
+    }
+    inline float pcPan (int pitch) { return juce::jlimit (-0.55f, 0.55f, (pitch - 66) / 40.0f); }
+}
+
 // A small, simple synth so the plugin can be heard without another instrument. Sound ids:
 // 0 Keys, 1 Guitar, 2 Synth lead, 3 Pluck, 4 Bells, 5 Bass, 6 Pad, 7 Flute
 int MelodyRipperProcessor::soundFor (bool chord) const
@@ -1832,11 +2093,11 @@ int MelodyRipperProcessor::soundFor (bool chord) const
     if (p >= 2) melodySound = p - 2;
     else
     {
-        static const int map[numInst] = { 0, 0, 1, 2, 3, 4, 5, 6, 7 };
+        static const int map[numInst] = { 0, 0, 1, 2, 3, 4, 5, 9, 7 };
         melodySound = map[juce::jlimit (0, numInst - 1, readInt (instrumentP))];
     }
     if (! chord) return melodySound;
-    return melodySound == 6 ? 0 : 6;     // chords: soft pad (or keys when the melody is the pad)
+    return (melodySound == 6 || melodySound == 9) ? 0 : (melodySound == 0 || melodySound == 8 ? 9 : 6);   // chords: strings/pad underneath
 }
 
 void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
@@ -1845,9 +2106,12 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
     const int chans = buffer.getNumChannels();
     if (chans < 1 || n < 1) return;
 
-    if (readInt (soundP) == 0)
+    // pressing PLAY HERE with the sound set to Off would be silent, so it falls back to Auto while previewing
+    const bool soundOff = readInt (soundP) == 0 && ! previewOn.load();
+    if (soundOff)
     {
         for (auto& v : voices) v.used = false;
+        if (reverbWasOn) { reverb.reset(); reverbWasOn = false; }
         return;
     }
 
@@ -1862,7 +2126,7 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
 
     const float sr = (float) sampleRate;
     const float vol = (float) readInt (volumeP) / 100.0f;
-    const float master = vol * vol * 0.9f;
+    const float master = vol * vol * 0.6f;
     constexpr float twoPi = 6.2831853f;
 
     auto startVoice = [&] (const SynthEv& e)
@@ -1881,12 +2145,21 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
         v->order = ++voiceCounter;
         v->freq = 440.0 * std::pow (2.0, (e.pitch - 69) / 12.0);
 
-        static const float atkSec[8] = { 0.003f, 0.0f, 0.012f, 0.002f, 0.002f, 0.006f, 0.14f, 0.07f };
-        static const float decSec[8] = { 1.6f, 0.0f, 0.0f, 0.28f, 2.2f, 0.0f, 0.0f, 0.0f };
-        static const float relSec[8] = { 0.25f, 0.14f, 0.12f, 0.10f, 0.7f, 0.09f, 0.55f, 0.16f };
+        static const float atkSec[12] = { 0.002f, 0.0f, 0.012f, 0.002f, 0.002f, 0.006f, 0.14f, 0.07f, 0.004f, 0.22f, 0.001f, 0.05f };
+        static const float decSec[12] = { 3.2f, 0.0f, 0.0f, 0.28f, 2.2f, 0.0f, 0.0f, 0.0f, 2.4f, 0.0f, 0.55f, 0.0f };
+        static const float relSec[12] = { 0.30f, 0.16f, 0.12f, 0.10f, 0.7f, 0.09f, 0.6f, 0.16f, 0.35f, 0.55f, 0.18f, 0.14f };
         v->atk = atkSec[snd] > 0.0f ? juce::jmin (1.0f, 1.0f / (atkSec[snd] * sr)) : 1.0f;
         v->dec = decSec[snd] > 0.0f ? std::exp (-1.0f / (decSec[snd] * sr)) : 1.0f;
         v->rel = std::exp (-1.0f / (relSec[snd] * sr));
+        v->pan = e.chord ? 0.0f : pcPan (e.pitch);
+        if (snd == 0)   // low piano notes ring much longer than high ones
+        {
+            const float sec = juce::jlimit (0.7f, 6.0f, 6.5f - (float) (e.pitch - 28) * 0.075f);
+            v->dec = std::exp (-1.0f / (sec * sr));
+        }
+        if (snd == 8)
+            v->dec = std::exp (-1.0f / (juce::jlimit (0.9f, 3.5f, 4.0f - (float) (e.pitch - 36) * 0.045f) * sr));
+        v->tone = 0.0f;
 
         if (snd == 1)   // Karplus-Strong string
         {
@@ -1898,6 +2171,14 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
                 v->ks[(size_t) i] = 0.5f * (x + prev);      // soften the pluck a little
                 prev = x;
             }
+            // pick position: cancels some harmonics, like plucking a real string away from the bridge
+            const int pk = juce::jmax (1, v->ksLen / 5);
+            std::array<float, 64> head {};
+            for (int i = 0; i < 64 && i < v->ksLen; ++i) head[(size_t) i] = v->ks[(size_t) i];
+            for (int i = v->ksLen - 1; i >= 0; --i)
+                v->ks[(size_t) i] -= 0.55f * v->ks[(size_t) ((i + v->ksLen - pk) % v->ksLen)];
+            const float brightness = 0.55f + 0.45f * v->vel;
+            for (int i = 0; i < v->ksLen; ++i) v->ks[(size_t) i] *= brightness;
         }
     };
 
@@ -1935,13 +2216,81 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
                 float s = 0.0f;
                 switch (v.sound)
                 {
-                    case 0:   // keys: a few harmonics, the upper ones fade faster
+                    case 0:   // grand piano: inharmonic partials, pitch-dependent decay, hammer thump, two slightly detuned strings
+                    {
+                        const float f = (float) v.freq;
+                        const float Bc = 0.00012f * std::pow (f / 130.0f, 2.0f);        // string stiffness: partials run a little sharp
+                        const float bright = 0.35f + 0.65f * v.vel;
+                        float sum = 0.0f;
+                        for (int k = 1; k <= 7; ++k)
+                        {
+                            const float inc2 = inc * (float) k * std::sqrt (1.0f + Bc * (float) (k * k));
+                            if (inc2 > 0.45f) break;
+                            v.pp[(size_t) k] += inc2; if (v.pp[(size_t) k] >= 1.0f) v.pp[(size_t) k] -= 1.0f;
+                            const float partialDecay = std::pow (v.dec, (float) v.age * (0.35f * (float) (k - 1)));   // upper partials die sooner
+                            const float amp2 = std::pow (bright, (float) (k - 1) * 0.55f) / std::pow ((float) k, 1.15f);
+                            sum += amp2 * partialDecay * fsin (v.pp[(size_t) k]);
+                        }
+                        v.pp[8] += inc * 1.0012f; if (v.pp[8] >= 1.0f) v.pp[8] -= 1.0f;     // second string of the unison pair
+                        sum += 0.45f * fsin (v.pp[8]);
+                        const float hammer = (noiseRng.nextFloat() * 2.0f - 1.0f) * std::exp (-(float) v.age / (0.004f * sr)) * 0.45f * v.vel;
+                        v.lp += 0.18f * (hammer - v.lp);
+                        s = 0.42f * sum + v.lp;
+                        break;
+                    }
+                    case 8:   // electric piano: tine-style FM
                     {
                         v.ph += inc; if (v.ph >= 1.0f) v.ph -= 1.0f;
-                        const float p = v.ph * twoPi;
-                        s = 0.55f * (std::sin (p) + 0.5f * std::sin (2.0f * p) * decG
-                                     + 0.25f * std::sin (3.0f * p) * decG * decG
-                                     + 0.12f * std::sin (4.0f * p) * decG * decG);
+                        v.ph2 += inc * 14.0f; if (v.ph2 >= 1.0f) v.ph2 -= 1.0f;     // the "tine" bark, fades fast
+                        v.ph3 += inc; if (v.ph3 >= 1.0f) v.ph3 -= 1.0f;
+                        const float fast = std::exp (-(float) v.age / (0.09f * sr));
+                        const float mod1 = fsin (v.ph2) * (0.10f + 1.5f * v.vel * fast);
+                        const float body = fsin (v.ph + mod1 * 0.18f + fsin (v.ph3) * 0.5f * (0.2f + 0.8f * decG * v.vel));
+                        v.vib += 5.0f / sr; if (v.vib >= 1.0f) v.vib -= 1.0f;
+                        const float trem = 1.0f + 0.07f * fsin (v.vib);
+                        s = 0.62f * body * trem;
+                        break;
+                    }
+                    case 9:   // string ensemble: detuned saws, slow bow, vibrato
+                    {
+                        v.vib += 5.4f / sr; if (v.vib >= 1.0f) v.vib -= 1.0f;
+                        const float vibAmt = 1.0f + 0.0035f * fsin (v.vib) * juce::jmin (1.0f, t * 1.5f);
+                        const float dets[4] = { 0.996f, 0.9985f, 1.0018f, 1.004f };
+                        float raw = 0.0f;
+                        for (int k = 0; k < 4; ++k)
+                        {
+                            v.pp[(size_t) k] += inc * dets[k] * vibAmt; if (v.pp[(size_t) k] >= 1.0f) v.pp[(size_t) k] -= 1.0f;
+                            raw += 2.0f * v.pp[(size_t) k] - 1.0f;
+                        }
+                        const float a = juce::jmin (0.5f, twoPi * (900.0f + 1800.0f * v.vel + (float) v.freq * 1.5f) / sr);
+                        v.lp += a * (raw * 0.25f - v.lp);
+                        v.y1 += a * 0.7f * (v.lp - v.y1);
+                        s = 0.95f * v.y1;
+                        break;
+                    }
+                    case 10:  // marimba: soft mallet, bar partials
+                    {
+                        v.pp[1] += inc; if (v.pp[1] >= 1.0f) v.pp[1] -= 1.0f;
+                        v.pp[2] += inc * 3.99f; if (v.pp[2] >= 1.0f) v.pp[2] -= 1.0f;
+                        v.pp[3] += inc * 9.9f; if (v.pp[3] >= 1.0f) v.pp[3] -= 1.0f;
+                        const float d2 = std::exp (-(float) v.age / (0.12f * sr)), d3 = std::exp (-(float) v.age / (0.04f * sr));
+                        const float knock = (noiseRng.nextFloat() * 2.0f - 1.0f) * std::exp (-(float) v.age / (0.003f * sr)) * 0.25f * v.vel;
+                        v.lp += 0.25f * (knock - v.lp);
+                        s = 0.75f * (fsin (v.pp[1]) + 0.35f * d2 * fsin (v.pp[2]) + 0.12f * d3 * fsin (v.pp[3])) + v.lp;
+                        break;
+                    }
+                    case 11:  // brass: saws with a filter that opens as the note swells
+                    {
+                        v.vib += 5.0f / sr; if (v.vib >= 1.0f) v.vib -= 1.0f;
+                        const float vibAmt = 1.0f + 0.004f * fsin (v.vib) * juce::jlimit (0.0f, 1.0f, (t - 0.25f) * 2.0f);
+                        v.ph += inc * vibAmt; if (v.ph >= 1.0f) v.ph -= 1.0f;
+                        v.ph2 += inc * 1.003f * vibAmt; if (v.ph2 >= 1.0f) v.ph2 -= 1.0f;
+                        const float raw = ((2.0f * v.ph - 1.0f) + (2.0f * v.ph2 - 1.0f)) * 0.5f;
+                        const float open = juce::jmin (1.0f, t * 9.0f);
+                        const float a = juce::jmin (0.6f, twoPi * ((350.0f + 3200.0f * open * (0.4f + 0.6f * v.vel)) + (float) v.freq) / sr);
+                        v.lp += a * (raw - v.lp);
+                        v.y1 += a * (v.lp - v.y1);
+                        s = 1.1f * v.y1;
                         break;
                     }
                     case 1:   // guitar string
@@ -1950,6 +2299,12 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
                         s = v.ks[(size_t) v.ksPos] * 1.1f;
                         v.ks[(size_t) v.ksPos] = 0.5f * (v.ks[(size_t) v.ksPos] + v.ks[(size_t) nx]) * 0.9965f;
                         v.ksPos = nx;
+                        // wooden body: a resonance near 200 Hz (state-variable filter) plus a little air
+                        const float bf = 2.0f * std::sin (3.14159f * 200.0f / sr);
+                        v.y2 += bf * v.y1;
+                        const float hi = s - v.y2 - 0.16f * v.y1;
+                        v.y1 += bf * hi;
+                        s = s * 0.75f + v.y1 * 0.9f;
                         break;
                     }
                     case 2:   // synth lead: two detuned saws, low-passed
@@ -2010,8 +2365,10 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
                 }
 
                 const float out = s * amp * gain;
-                L[i] += out;
-                if (R) R[i] += out;
+                const float pl = v.chord ? 1.0f : 1.0f - 0.7f * juce::jmax (0.0f, v.pan * 1.8f);
+                const float pr = v.chord ? 1.0f : 1.0f + 0.7f * juce::jmin (0.0f, v.pan * 1.8f);
+                L[i] += out * pl;
+                if (R) R[i] += out * pr;
             }
 
             if (v.relG < 0.001f || (v.dec < 1.0f && std::pow (v.dec, (float) v.age) < 0.0008f)) v.used = false;
@@ -2033,6 +2390,19 @@ void MelodyRipperProcessor::renderSynth (juce::AudioBuffer<float>& buffer)
         if (end <= pos && ev < synthEvCount && synthEv[(size_t) ev].offset > pos) continue;
     }
 
+    if (R != nullptr)
+    {
+        const float space = (float) readInt (spaceP) / 100.0f;
+        juce::Reverb::Parameters rp;
+        rp.roomSize = 0.55f + 0.25f * space;
+        rp.damping = 0.5f;
+        rp.wetLevel = 0.40f * space;
+        rp.dryLevel = 1.0f - 0.25f * space;
+        rp.width = 1.0f;
+        reverb.setParameters (rp);
+        reverb.processStereo (L, R, n);
+        reverbWasOn = true;
+    }
     for (int i = 0; i < n; ++i)
     {
         L[i] = std::tanh (L[i]);
@@ -2059,7 +2429,7 @@ void MelodyRipperProcessor::getStateInformation (juce::MemoryBlock& destData)
         clip->setAttribute ("slots", s);
         clip->setAttribute ("bars", clipBars);
         juce::String salts;
-        for (int i = 0; i < 8; ++i) salts << barSalt[(size_t) i] << ",";
+        for (int i = 0; i < 32; ++i) salts << barSalt[(size_t) i] << ",";
         clip->setAttribute ("barsalt", salts);
     }
     copyXmlToBinary (*xml, destData);
@@ -2112,10 +2482,10 @@ void MelodyRipperProcessor::setStateInformation (const void* data, int sizeInByt
         {
             juce::StringArray sv;
             sv.addTokens (saltsStr, ",", "");
-            for (int i = 0; i < 8 && i < sv.size(); ++i) barSalt[(size_t) i] = sv[i].getIntValue();
+            for (int i = 0; i < 32 && i < sv.size(); ++i) barSalt[(size_t) i] = sv[i].getIntValue();
         }
         melodyCount = stringToNotes (melodyStr, melody.data(), (int) melody.size());
-        clipBars = juce::jlimit (1, 8, bars > 0 ? bars : slotCount * effectiveBarsPerChord());
+        clipBars = juce::jlimit (1, 32, bars > 0 ? bars : slotCount * effectiveBarsPerChord());
         if (chordStr.isNotEmpty())
             chordNoteCount = stringToNotes (chordStr, chordNotes.data(), (int) chordNotes.size());
         else

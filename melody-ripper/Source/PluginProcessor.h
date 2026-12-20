@@ -40,6 +40,22 @@ public:
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     static juce::StringArray getInstrumentNames();
+
+    // ---- scales (the Scales browser) and Songbook (progressions browser)
+    int scaleRel() const;                 // scale as a bit mask relative to the tonic (bit 0 = tonic)
+    bool scaleIsMinor() const;
+    static int getScaleCount();
+    static juce::String getScaleName (int i);
+    static int getScaleCategoryMask (int i);
+    static int getScaleIntervals (int i);          // relative bit mask
+    static juce::StringArray getScaleCategories();
+    static int getCustomScaleIndex();
+    struct BookInfo { juce::String name, sub; int cats = 0; bool minor = false; std::vector<std::pair<int, int>> chords; };
+    static int getBookCount();
+    static BookInfo getBookInfo (int i);
+    static juce::StringArray getBookCategories();
+    void loadBookProgression (int index);
+    int totalBarsSetting() const;
     static juce::StringArray getSoundNames();
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -107,7 +123,7 @@ private:
     void setParamValue (const char* id, float value);
     bool syncSongParams();
     std::array<int, 8> currentProgSig() const;
-    std::array<int, 2> currentLayoutSig() const;
+    std::array<int, 3> currentLayoutSig() const;
     std::array<int, 11> currentMelSig() const;
     std::array<int, 3> currentChordSig() const;
     void addVoicedChordLocked (const ChordSlot& cs, double t0, double len, int salt);
@@ -123,9 +139,9 @@ private:
 
     // ---- clip data, guarded by clipLock ----
     mutable juce::SpinLock clipLock;
-    std::array<Note, 512> melody {};
+    std::array<Note, 1024> melody {};
     int melodyCount = 0;
-    std::array<Note, 128> chordNotes {};
+    std::array<Note, 512> chordNotes {};
     int chordNoteCount = 0;
     std::array<ChordSlot, 8> slots {};
     int slotCount = 4;
@@ -133,9 +149,12 @@ private:
     bool liveValid = false;
     int clipBars = 4;
     std::array<int, 8> lastProgSig {};
-    std::array<int, 2> lastLayoutSig {};
+    std::array<int, 3> lastLayoutSig {};
     std::array<int, 11> lastMelSig {};
-    std::array<int, 8> barSalt {};
+    std::array<int, 32> barSalt {};
+    int genN = 1;                      // number of distinct chords the melody generators cycle through
+    bool bookActive = false;
+    std::vector<std::pair<int, int>> bookChords;   // (semitones from tonic, chord type) from the Songbook
     std::array<int, 3> lastChordSig {};
     bool prevHostPlaying = false;
     std::atomic<int> version { 0 };
@@ -143,6 +162,9 @@ private:
     // ---- parameters ----
     std::atomic<float>* genreP = nullptr;
     std::atomic<float>* complexP = nullptr;
+    std::atomic<float>* lengthP = nullptr;
+    std::atomic<float>* scaleMaskP = nullptr;
+    std::atomic<float>* spaceP = nullptr;
     std::atomic<float>* instrumentP = nullptr;
     std::atomic<float>* soundP = nullptr;
     std::atomic<float>* volumeP = nullptr;
@@ -178,6 +200,8 @@ private:
     {
         bool used = false, released = false, chord = false;
         int pitch = 0, sound = 0, ksLen = 0, ksPos = 0, age = 0;
+        float pan = 0.0f, y1 = 0.0f, y2 = 0.0f, tone = 0.0f;
+        std::array<float, 10> pp {};
         float vel = 0.0f, atk = 0.0f, dec = 1.0f, rel = 1.0f, relG = 1.0f, ph = 0.0f, ph2 = 0.0f, ph3 = 0.0f, lp = 0.0f, vib = 0.0f;
         double freq = 440.0;
         juce::uint32 order = 0;
@@ -191,6 +215,8 @@ private:
     std::array<SynthVoice, 24> voices {};
     juce::uint32 voiceCounter = 0;
     juce::Random noiseRng;
+    juce::Reverb reverb;
+    bool reverbWasOn = false;
     std::array<ActiveNote, 64> active {};
     double sampleRate = 44100.0;
     double freeRunPpq = 0.0;
