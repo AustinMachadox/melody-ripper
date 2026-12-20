@@ -7,8 +7,8 @@
 struct Note
 {
     int pitch = 60;
-    double start = 0.0;     // in beats from the start of the clip
-    double length = 0.25;   // in beats
+    double start = 0.0;     // beats from the start of the clip
+    double length = 0.25;   // beats
     int velocity = 100;
 };
 
@@ -21,10 +21,10 @@ struct ChordSlot
 
 struct ClipSnapshot
 {
-    std::vector<Note> melody;          // editable melody notes
-    std::vector<Note> chords;          // chord notes (shown as ghost notes)
-    std::vector<ChordSlot> slots;      // the progression (for the chord cards)
-    std::vector<ChordSlot> activeSlots;// chords the clip is currently built on
+    std::vector<Note> melody;
+    std::vector<Note> chords;
+    std::vector<ChordSlot> slots;        // the progression (chord cards)
+    std::vector<ChordSlot> activeSlots;  // chords the clip is built on right now
     int bars = 4;
     int activeBarsPerChord = 1;
 };
@@ -58,21 +58,28 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
-    // ---- Used by the editor (message thread) ----
+    // ---- used by the editor (message thread) ----
     juce::String getChordText() const;
     void getSnapshot (ClipSnapshot&) const;
     void setMelody (const std::vector<Note>&);
+    void setChordNotes (const std::vector<Note>&);
     void setChord (int slot, int root, int type);
     void regenerateIfNeeded();
     void applyGenrePreset (int genreIndex);
+    void resetPicks (bool progression, bool melody);
+    void setPick (bool melody, int value);
     juce::File writeMidiFile (bool chords, const juce::File& folder);
     int getVersion() const { return version.load(); }
     int getScalePitchClassMask() const;
+
+    juce::StringArray getProgressionChoices() const;   // names for the "pick" list (without Auto)
+    juce::StringArray getMelodyChoices() const;        // names for the melody list (without Random)
 
     static juce::String chordName (int root, int type);
     static juce::StringArray getChordTypeLongNames();
     static juce::StringArray getNoteNames();
     static juce::String getGenreTempoText (int genreIndex);
+    static bool isMinorScaleIndex (int scaleIndex);
 
     std::atomic<bool> previewOn { false };
     std::atomic<bool> running { false };
@@ -85,12 +92,19 @@ private:
 
     void detectChord();
     int effectiveBarsPerChord() const;
+    int activeBarsPerChord() const;
     void regenerateProgressionLocked();
-    void regenerateMelodyLocked();
+    void regenerateMelodyLocked (bool rebuildChords);
     void rebuildChordNotesLocked();
+    void rebuildChordNotesForSlotLocked (int slot);
+    void updateSlotsFromChordNotesLocked();
+    void generateRandomMelodyLocked (const std::array<ChordSlot, 8>& chords, int bpc);
+    void generateTemplateMelodyLocked (const std::array<ChordSlot, 8>& chords, int bpc, int templateIndex);
     void setParamValue (const char* id, float value);
-    std::array<int, 6> currentProgSig() const;
-    std::array<int, 8> currentMelSig() const;
+    bool syncSongParams();
+    std::array<int, 8> currentProgSig() const;
+    std::array<int, 2> currentLayoutSig() const;
+    std::array<int, 9> currentMelSig() const;
 
     // ---- chord input (audio thread) ----
     std::array<bool, 128> heldNotes {};
@@ -112,8 +126,9 @@ private:
     ChordSlot liveSlot;
     bool liveValid = false;
     int clipBars = 4;
-    std::array<int, 6> lastProgSig {};
-    std::array<int, 8> lastMelSig {};
+    std::array<int, 8> lastProgSig {};
+    std::array<int, 2> lastLayoutSig {};
+    std::array<int, 9> lastMelSig {};
     std::atomic<int> version { 0 };
 
     // ---- parameters ----
@@ -122,6 +137,10 @@ private:
     std::atomic<float>* outputP = nullptr;
     std::atomic<float>* keyP = nullptr;
     std::atomic<float>* scaleP = nullptr;
+    std::atomic<float>* eraP = nullptr;
+    std::atomic<float>* levelP = nullptr;
+    std::atomic<float>* pickP = nullptr;
+    std::atomic<float>* mlibP = nullptr;
     std::atomic<float>* densityP = nullptr;
     std::atomic<float>* leapP = nullptr;
     std::atomic<float>* gateP = nullptr;
