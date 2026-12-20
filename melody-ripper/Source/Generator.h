@@ -41,7 +41,7 @@ struct GenSettings
     int rate = 1;                                   // 1/4, 1/8, 1/8 triplet, 1/16
     bool bass = true;
     bool bassLine = false;                          // a moving line in place of a held root
-    int bassFeel = 0, chordSeed = 1;                // feel 0 = whatever the genre calls for
+    int bassFeel = 0, chordSeed = 1, bassVariant = 0;                // feel 0 = whatever the genre calls for
 };
 
 struct Genre

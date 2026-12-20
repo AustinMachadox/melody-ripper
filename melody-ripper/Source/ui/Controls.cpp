@@ -424,10 +424,17 @@ void Tiles::mouseUp (const juce::MouseEvent& e)
     else        proc.choose ("chordstyle", order[at (e.x)]);
     if (! proc.hostPlaying.load() && ! proc.running.load()) proc.previewOn = true;
     repaint();
+    if (onPicked) onPicked();
 }
 void Tiles::paint (juce::Graphics& g)
 {
     begin (*this);
+    if (popup)
+    {
+        const auto card = getLocalBounds().toFloat().reduced (0.5f);
+        g.setColour (finish().deep); g.fillRoundedRectangle (card, 10.0f);
+        g.setColour (finish().accent.withAlpha (0.6f)); g.drawRoundedRectangle (card, 10.0f, 1.6f);
+    }
     const float w = (float) getWidth() / (float) count(), h = (float) getHeight();
     const bool low = bass();
     const int now = proc.param (low ? "bassfeel" : "chordstyle");

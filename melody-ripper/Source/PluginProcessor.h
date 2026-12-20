@@ -65,6 +65,8 @@ public:
     bool hearsMelody() const { return hears (Melody); }
     void newMelody();
     void newChords();
+    void newBass();                     // a different bass line over the same chords
+    void spinPart (int part);           // Parts::Chords, Melody or Bass on its own
     void loadProgression (int libraryIndex, bool append);
     void setGenre (int);
     void setKey (int);
@@ -177,7 +179,7 @@ private:
     void buildLiveClip();
 
     std::vector<std::pair<const char*, std::atomic<float>*>> raw;
-    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {}, *voicingP {};
+    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {}, *voicingP {}, *bassSeedP {};
     std::array<std::atomic<float>*, 3> levelP {};
     std::array<std::atomic<float>*, 15> genP {};
 

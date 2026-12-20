@@ -245,7 +245,7 @@ private:
             switch (v.kind)
             {
                 case Pluck: decay = 0.45f; break;
-                case Bells: decay = 1.3f; release = 0.5f; break;
+                case Bells: decay = 3.2f; release = 0.7f; break;
                 case Pad:   attack = 0.18f; decay = 9.0f; release = 0.5f; break;
                 case Warm:  attack = 0.02f; decay = 6.0f; release = 0.28f; break;
                 case Lead:  attack = 0.006f; decay = 5.0f; release = 0.10f; break;
@@ -260,9 +260,9 @@ private:
             const float gain = 0.15f * (0.25f + 0.75f * v.vel) * (v.kind == Sub ? 1.9f : v.kind == Bass ? 2.5f : v.note < 48 && v.kind != Bass ? 0.9f : 1.0f);
             const float gl = gain * (1.0f - v.pan * 0.6f), gr = gain * (1.0f + v.pan * 0.6f);
             const bool synth = v.kind >= Warm && v.kind != Sub;
-            const double r2 = v.kind == Bells ? 3.5 : v.kind == Pad ? 1.004 : v.kind == Warm ? 1.006 : v.kind == Lead ? 1.003 : v.kind == Bass ? 0.5 : 1.0;
+            const double r2 = v.kind == Bells ? 6.97 : v.kind == Pad ? 1.004 : v.kind == Warm ? 1.006 : v.kind == Lead ? 1.003 : v.kind == Bass ? 0.5 : 1.0;
             const double glide = 1.0 - std::exp (-dt / 0.045);
-            const double r3 = v.kind == Pad ? 0.997 : v.kind == Warm ? 0.9945 : 14.0;
+            const double r3 = v.kind == Pad ? 0.997 : v.kind == Warm ? 0.9945 : v.kind == Bells ? 4.0 : 14.0;
 
             float a1 = 0, a2 = 0, a3 = 0;
             const float ease = easing(), want = levels[part (v)];
@@ -300,7 +300,15 @@ private:
                     {
                         case Sub:   { const float y = std::sin (a) * (1.15f + 0.9f * v.vel * std::exp (-v.t / 0.25f)); s = y - y * y * y * 0.10f; break; }     // a little warmth, so small speakers hear it
                         case Pluck: s = std::sin (a) + v.env * (0.5f * std::sin (2 * a) + 0.33f * v.env * std::sin (3 * a) + 0.2f * v.env * std::sin (5 * a)); break;
-                        case Bells: s = std::sin (a + 1.6f * v.env * std::sin (b)) * 0.9f; break;
+                        case Bells:     // measured from a real F4 bell: a strong fundamental, faint 2nd and 3rd partials and a bright ping near 7x that dies in a moment
+                        {
+                            const float soft = std::exp (-v.t / 1.1f), ping = std::exp (-v.t / 0.13f);
+                            const bool room = v.inc * 6.97 < 0.45;
+                            s = 0.9f * std::sin (a) + 0.17f * soft * std::sin (2 * a) + 0.22f * soft * std::sin (3 * a)
+                              + (v.inc * 4.0 < 0.45 ? 0.16f * std::exp (-v.t / 0.5f) * std::sin (c) : 0.0f)
+                              + (room ? (0.38f * ping + 0.06f * soft) * std::sin (b) * (0.5f + 0.5f * v.vel) : 0.0f);
+                            break;
+                        }
                         case Pad:   s = 0.5f * (std::sin (a + 0.35f * std::sin (a)) + std::sin (b + 0.35f * std::sin (b))) + 0.15f * std::sin (2 * c); break;
                         default:    s = std::sin (a + (0.35f + 1.3f * v.env * v.env * v.vel) * std::sin (b)) + 0.10f * v.env * v.env * v.env * std::sin (c); break;
                     }

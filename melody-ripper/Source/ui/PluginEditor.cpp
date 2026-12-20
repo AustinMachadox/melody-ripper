@@ -59,6 +59,16 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     lane (newChords, "New", "New chords. Locked ones stay"); newChords.onClick = [this] { ed.spinChords = true; proc.newChords(); };
     lane (minus, "-", "Remove the last chord"); minus.onClick = [this] { proc.removeSlot ((int) ed.view.slots.size() - 1); };
     lane (plus, "+", "Add a chord that fits"); plus.onClick = [this] { proc.addSlot(); };
+    rhythm.caption = "Chord rhythm"; rhythm.size = 16;
+    rhythm.value = [this] { return proc.apvts.getParameter (proc.hears (Parts::Chords) ? "chordstyle" : "bassfeel")->getCurrentValueAsText() + (tiles.isVisible() ? "   (close)" : "   (change)"); };
+    rhythm.help = "How the chords are played: held, strummed, picked and so on. Click to open the choices";
+    rhythm.onOpen = [this] { tiles.setVisible (! tiles.isVisible()); if (tiles.isVisible()) tiles.toFront (false); rhythm.repaint(); };
+    tiles.popup = true; tiles.setVisible (false); tiles.onPicked = [this] { tiles.setVisible (false); rhythm.repaint(); };
+    auto spinLane = [this] (Dome& d, const char* label, int part, const char* h)
+    { d.label = label; d.help = h; d.fun = true; d.onClick = [this, part] { if (part == Parts::Melody) ed.spinMelody = true; else ed.spinChords = true; proc.spinPart (part); if (! proc.hostPlaying.load()) proc.previewOn = true; }; };
+    spinLane (spinMel, "Spin melody", Parts::Melody, "A new melody only. The chords and bass stay");
+    spinLane (spinChord, "Spin chords", Parts::Chords, "New chords only. Locked ones stay");
+    spinLane (spinBass, "Spin bass", Parts::Bass, "A new bass line only");
     lane (zoomOut, "-", "Zoom out. Ctrl and the mouse wheel does the same"); zoomOut.onClick = [this] { roll.zoomBy (1.0 / 1.6); };
     lane (zoomIn, "+", "Zoom in on the notes. Ctrl and the mouse wheel does the same. The wheel then slides along"); zoomIn.onClick = [this] { roll.zoomBy (1.6); };
     lane (zoomFit, "Fit", "Show the whole clip"); zoomFit.onClick = [this] { roll.zoomFit(); };
@@ -122,6 +132,16 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     length.help = "Right-click a single chord to change just that one";
     colour.caption = "Colour"; colour.value = name ("theme"); colour.onOpen = [this] { ed.menuFor (colour, "theme", { 9, 0, 1, 2, 3, 4, 5, 6, 7, 8 }); };
     colour.help = "Let the colour follow the music, or fix it";
+    resetKnobs.label = "Reset knobs"; resetKnobs.quiet = true; resetKnobs.margin = 4;
+    resetKnobs.help = "Put every knob back to where it started. Double-click a single knob to reset just that one";
+    resetKnobs.onClick = [this] { proc.pushUndo(); for (auto& k : knobs) if (k != nullptr) k->reset(); proc.regenerateIfNeeded(); ed.seen = -1; };
+    colourLevel.caption = "How much colour"; colourLevel.value = name ("colourlevel"); colourLevel.onStep = stepper ("colourlevel"); colourLevel.onOpen = [this] { ed.menuFor (colourLevel, "colourlevel"); };
+    colourLevel.help = "Full colour paints the whole window. Balanced keeps the colour for the notes and buttons. Minimal and None go greyer";
+    auto gcId = [this] { static std::string s; s = ("gc" + juce::String (proc.param ("genre"))).toStdString(); return s.c_str(); };
+    genreColour.caption = "This genre's colour"; genreColour.value = [this, gcId] { return proc.apvts.getParameter (gcId())->getCurrentValueAsText(); };
+    genreColour.onStep = [this, gcId] (int d) { const char* id = gcId(); auto* p = dynamic_cast<juce::AudioParameterChoice*> (proc.apvts.getParameter (id)); proc.setParam (id, (float) ((p->getIndex() + d + p->choices.size()) % p->choices.size())); genreColour.repaint(); };
+    genreColour.onOpen = [this, gcId] { ed.menuFor (genreColour, gcId()); };
+    genreColour.help = "Pick the colour this genre always wears, for example hip hop red or country orange. Needs Colour set to Follow the music";
     instrument.caption = "Melody plays like"; instrument.value = name ("instrument"); instrument.onStep = stepper ("instrument"); instrument.onOpen = [this] { ed.menuFor (instrument, "instrument"); };
     instrument.help = "Write the melody the way a guitarist, flautist and so on would play it. Anything leaves it open";
     voicing.caption = "Chord voicing"; voicing.value = name ("voicing"); voicing.onStep = stepper ("voicing"); voicing.onOpen = [this] { ed.menuFor (voicing, "voicing"); };
@@ -146,9 +166,9 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
         tweak.addAndMakeVisible (*knobs[i]);
     }
 
-    for (auto* c : std::initializer_list<juce::Component*> { &genre, &key, &scale, &undo, &redo, &help, &tweakBtn, &reels, &roll, &tiles, &speed, &rich, &sound, &play, &hear, &spin, &ticket,
-                                                             &newMelody, &clear, &keep, &zoomOut, &zoomIn, &zoomFit, &copyBars, &selectBars, &melSound, &newChords, &song, &minus, &plus, &bassSound, &bassFeel }) addAndMakeVisible (*c);
-    for (auto* c : std::initializer_list<juce::Component*> { &source, &length, &colour, &instrument, &voicing, &bass, &done }) tweak.addAndMakeVisible (*c);
+    for (auto* c : std::initializer_list<juce::Component*> { &genre, &key, &scale, &undo, &redo, &help, &tweakBtn, &reels, &roll, &speed, &rich, &sound, &play, &hear, &spin, &ticket,
+                                                             &newMelody, &clear, &keep, &zoomOut, &zoomIn, &zoomFit, &copyBars, &selectBars, &rhythm, &spinMel, &spinChord, &spinBass, &tiles, &melSound, &newChords, &song, &minus, &plus, &bassSound, &bassFeel }) addAndMakeVisible (*c);
+    for (auto* c : std::initializer_list<juce::Component*> { &source, &length, &colour, &colourLevel, &genreColour, &resetKnobs, &instrument, &voicing, &bass, &done }) tweak.addAndMakeVisible (*c);
     addChildComponent (tweak);
     addChildComponent (fader);
     addChildComponent (sheet);
@@ -167,16 +187,18 @@ void MelodyRipperEditor::Stage::resized()
     roll.setBounds (rollX, 134, rollW, 388);
     placeLanes();
 
-    tiles.setBounds (20, 536, 744, 92);
+    tiles.setBounds (20, 436, 744, 92);
+    rhythm.setBounds (20, 534, 744, 40);
+    spinMel.setBounds (20, 580, 242, 48); spinChord.setBounds (269, 580, 242, 48); spinBass.setBounds (518, 580, 246, 48);
     speed.setBounds (778, 534, 400, 46); rich.setBounds (778, 582, 178, 44); sound.setBounds (956, 582, 222, 44);
     play.setBounds (20, 636, 100, 100); hear.setBounds (122, 652, 424, 68); spin.setBounds (540, 636, 412, 100); ticket.setBounds (944, 636, 240, 100);
 
     tweak.setBounds (24, 404, 1152, 344);
-    source.setBounds (22, 64, 330, 46); length.setBounds (22, 114, 330, 46); colour.setBounds (22, 164, 330, 46);
+    source.setBounds (22, 58, 330, 42); length.setBounds (22, 104, 330, 42); colour.setBounds (22, 150, 330, 42); colourLevel.setBounds (22, 196, 330, 42); genreColour.setBounds (22, 242, 330, 42);
     for (size_t i = 8; i < 12; ++i) knobs[i]->setBounds (412 + (int) ((i - 8) % 2) * 92, 66 + (int) ((i - 8) / 2) * 108, 92, 96);
     for (size_t i = 0; i < 8; ++i) knobs[i]->setBounds (690 + (int) (i % 4) * 106, 66 + (int) (i / 4) * 108, 106, 96);
-    instrument.setBounds (690, 286, 424, 46); voicing.setBounds (22, 214, 330, 46); bass.setBounds (28, 268, 300, 28);
-    done.setBounds (1030, 4, 118, 56);
+    instrument.setBounds (690, 286, 424, 46); voicing.setBounds (22, 288, 330, 42); bass.setBounds (420, 298, 250, 28);
+    done.setBounds (1030, 4, 118, 56); resetKnobs.setBounds (880, 10, 136, 44);
     sheet.setBounds (24, 308, 1152, 440);
 }
 
@@ -186,6 +208,9 @@ void MelodyRipperEditor::Stage::placeLanes()
     auto y = [this] (int i) { return roll.getY() + juce::roundToInt (roll.laneTop (i)); };
     for (auto* k : std::initializer_list<juce::Component*> { &newMelody, &clear, &keep }) k->setVisible (m);
     melSound.setVisible (m && proc.parts() != Parts::Melody);
+    rhythm.setVisible (chordsOn || proc.hears (Parts::Bass));
+    if (! rhythm.isVisible()) tiles.setVisible (false);
+    spinMel.setVisible (proc.hears (Parts::Melody)); spinChord.setVisible (chordsOn); spinBass.setVisible (proc.hears (Parts::Bass));
     newMelody.setBounds (rollX + 112, y (0) + 1, 70, 34); clear.setBounds (rollX + 180, y (0) + 1, 74, 34); keep.setBounds (rollX + 262, y (0) + 3, 90, 30);
     melSound.setBounds (rollX + rollW - 274, y (0), 272, 36);
     // zoom and bar copy live in the header of the first lane that is showing
@@ -362,11 +387,14 @@ void MelodyRipperEditor::followMood (float dt)
         slice = slice == 4 ? -1 : slice + 1;
         return;
     }
-    const int theme = proc.param ("theme");
+    int theme = proc.param ("theme");
+    const int level = proc.param ("colourlevel");
+    if (theme == 9) { const int g = proc.param (("gc" + juce::String (proc.param ("genre"))).toRawUTF8()); if (g > 0) theme = g - 1; }
+    const int key = theme + 100 * level;
     if (theme < 9)
     {
-        if (theme == themeNow) return;
-        colours = finishes()[(size_t) theme];
+        if (key == themeNow) return;
+        colours = tinted (finishes()[(size_t) theme], level);
     }
     else
     {
@@ -374,11 +402,11 @@ void MelodyRipperEditor::followMood (float dt)
         moodNow += (want - moodNow) * (1.0f - std::exp (-dt / 2.4f));
         sinceTint += dt;
         const float shade = std::round (moodNow * 110.0f) / 110.0f;
-        if (theme == themeNow && (sinceTint < (easy ? 0.3f : 0.16f) || std::abs (shade - moodShown) < 0.004f)) return;
+        if (key == themeNow && (sinceTint < (easy ? 0.3f : 0.16f) || std::abs (shade - moodShown) < 0.004f)) return;
         moodShown = shade; sinceTint = 0;
-        colours = moodFinish (shade);
+        colours = tinted (moodFinish (shade), level);
     }
-    themeNow = theme;
+    themeNow = key;
     setFinish (colours);
     slice = 0;
 }
@@ -402,7 +430,7 @@ void MelodyRipperEditor::step (float dt)
     stage.ticket.tick (dt);
     stage.speed.tick (dt);
     stage.hear.tick (dt);
-    stage.spin.tick (dt);
+    stage.spin.tick (dt); stage.spinMel.tick (dt); stage.spinChord.tick (dt); stage.spinBass.tick (dt);
     if (stage.undo.isEnabled() != proc.canUndo()) stage.undo.setEnabled (proc.canUndo());
     if (stage.redo.isEnabled() != proc.canRedo()) stage.redo.setEnabled (proc.canRedo());
     const bool notes = view.clip.numMelody > 0;
@@ -412,7 +440,7 @@ void MelodyRipperEditor::step (float dt)
     if (stage.tweak.tick (dt)) stage.tweak.setTransform (juce::AffineTransform::translation (0, (1.0f - stage.tweak.slide) * 380.0f));
     if (toastHold > 0 && (toastHold -= dt) <= 0) { stage.toast.clear(); stage.repaint(); }
 
-    static const char* watch[] = { "richness", "chordstyle", "rate", "barsper", "source", "sound", "melsound", "parts", "bass", "basssound", "bassfeel", "theme" };
+    static const char* watch[] = { "richness", "chordstyle", "rate", "barsper", "source", "sound", "melsound", "parts", "bass", "basssound", "bassfeel", "theme", "colourlevel" };
     int sig = 0; for (auto* w : watch) sig = sig * 31 + proc.param (w);
     if (sig != paramSig) { paramSig = sig; seen = -1; }
 }

@@ -30,6 +30,24 @@ static Finish current = finishes()[0];
 const Finish& finish() { return current; }
 void setFinish (const Finish& f) { current = f; }
 
+Finish tinted (const Finish& f, int level)
+{
+    if (level <= 0) return f;
+    // the panels give up their colour first; the lettering, highlights and notes keep theirs
+    const float panel[] = { 0.0f, 0.78f, 0.92f, 1.0f }, mark[] = { 0.0f, 0.0f, 0.35f, 1.0f }, dark[] = { 0.0f, 0.10f, 0.20f, 0.0f };
+    const int i = juce::jmin (3, level);
+    auto grey = [] (Colour c, float by, float darker)
+    {
+        const float b = c.getPerceivedBrightness();
+        auto r = c.interpolatedWith (Colour::fromFloatRGBA (b, b, b, 1.0f), by);
+        return darker > 0 ? r.darker (darker) : r;
+    };
+    Finish o = f;
+    o.hi = grey (f.hi, panel[i], dark[i]); o.lo = grey (f.lo, panel[i], dark[i]); o.deep = grey (f.deep, panel[i], 0);
+    o.pale = grey (f.pale, mark[i] * 0.6f, 0); o.accent = grey (f.accent, mark[i], 0); o.melody = grey (f.melody, mark[i], 0);
+    return o;
+}
+
 Finish moodFinish (float m)
 {
     // Dust, night, dusk, dawn, morning, full sun. The colour of the music is somewhere along this sky.

@@ -78,6 +78,7 @@ struct Knob : Control
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void refresh();
+    void reset() { prm->setValueNotifyingHost (prm->getDefaultValue()); refresh(); }
 private:
     MelodyRipperProcessor& proc;
     juce::RangedAudioParameter* prm;
@@ -147,6 +148,8 @@ struct Tiles : Control
     void mouseUp (const juce::MouseEvent&) override;
     juce::String hint() const override;
     static const int order[12];
+    bool popup = false;                         // drawn as a card that opens over the roll
+    std::function<void()> onPicked;
 private:
     bool bass() const { return ! proc.hears (MelodyRipperProcessor::Chords) && proc.hears (MelodyRipperProcessor::Bass); }        // a bass has its own ways of playing
     int count() const { return bass() ? bassFeels().size() : 12; }

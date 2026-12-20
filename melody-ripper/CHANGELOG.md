@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+- Less colour: "How much colour" (Full, Balanced, Minimal, None) in the Tweak drawer. Balanced is the new default and keeps the colour for notes, buttons and lettering. Each genre can also be given its own colour.
+- Spin melody, Spin chords and Spin bass: three buttons under the lanes that spin one part and leave the others alone. The dice still spins everything.
+- The chord-rhythm tiles fold away behind a single "Chord rhythm" bar, only shown when chords or bass are on.
+- Reset knobs button in the Tweak drawer.
+- With only Melody on, the lane shows the whole keyboard.
+- New bell, shaped from a recording of a real F4 bell: strong fundamental, faint upper partials, a short bright ping.
+
 ## 1.0.0
 - Acoustic guitar sound (a plucked string and a wooden body), for the chords, the melody or both.
 - "Chord voicing: Guitar shapes" in the Tweak drawer. Chords are chosen from shapes a hand can hold: four frets of reach, four fingers, one barre, real string order. Open chords low down, barres higher.

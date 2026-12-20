@@ -87,6 +87,7 @@ void Roll::computeRange (bool keepView)
     lo = juce::jmax (0, lo - 3); hi = juce::jmin (127, hi + 3);
     while (hi - lo < 17) { if (hi < 127) ++hi; if (lo > 0 && hi - lo < 17) --lo; }
     mLow = lo; mHigh = hi;
+    if (open (0) && ! open (1) && ! open (2)) { mLow = juce::jmin (mLow, 36); mHigh = juce::jmax (mHigh, 96); }       // the melody on its own gets the whole keyboard
 
     lo = 127; hi = 0;
     gaps.assign (chords.size(), 3);

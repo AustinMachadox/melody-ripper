@@ -16,6 +16,7 @@ namespace look
 
     const Finish& finish();
     void setFinish (const Finish&);
+    Finish tinted (const Finish&, int level);   // 0 full, 1 balanced, 2 minimal, 3 none: how much of the colour reaches the panels
     Finish moodFinish (float mood);          // -1 dusk and dust, +1 full gold
 
     const Colour ink { 0xff10131a };

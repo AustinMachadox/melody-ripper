@@ -9,7 +9,7 @@ static int readInt (const std::atomic<float>* p) { return (int) std::lround (p->
 // Parameters that undo restores. Finish, sound and window size are left alone.
 static const char* const undoParams[] = { "genre", "source", "parts", "key", "scale", "custommask", "density", "leap", "gate", "swing",
                                           "repeat", "human", "lowoct", "range", "seed", "chords", "barsper", "progseed",
-                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing" };
+                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed" };
 
 juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::createLayout()
 {
@@ -67,6 +67,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     choice ("instrument", "Melody plays like", { "Anything", "Piano", "Guitar", "Synth lead", "Pluck", "Bells", "Bass", "Strings", "Flute" }, 0);
     // New in v1.0: chord shapes that a guitarist can really hold
     choice ("voicing", "Chord voicing", { "Smooth", "Guitar shapes" }, 0);
+    number ("bassseed", "Bass pattern", 0, 9999, 0);
+    choice ("colourlevel", "How much colour", { "Full colour", "Balanced", "Minimal", "None" }, 1);
+    {   // a colour for each genre, or leave it to follow the music
+        StringArray tints { "Follow the music" }; for (const auto& f : look::finishes()) tints.add (f.name);
+        for (size_t i = 0; i < genres().size(); ++i) choice (("gc" + juce::String ((int) i)).toRawUTF8(), "Genre colour", tints, 0);
+    }
     return l;
 }
 
@@ -75,7 +81,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     auto get = [this] (const char* id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); raw.push_back ({ id, p }); return p; };
-    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing");
+    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
     for (auto* id : { "theme", "chords", "barsper", "richness" }) get (id);
@@ -136,6 +142,7 @@ GenSettings MelodyRipperProcessor::settings() const
     s.bassLine = (readInt (partsP) & Bass) != 0;
     s.bassFeel = readInt (bassFeelP);
     s.chordSeed = readInt (progSeedP);
+    s.bassVariant = readInt (bassSeedP);
     return s;
 }
 
@@ -152,6 +159,7 @@ std::array<int, 20> MelodyRipperProcessor::partSig() const
     s[16] = readInt (partsP) & Bass;
     s[17] = readInt (bassFeelP);
     s[18] = readInt (voicingP);
+    s[19] = readInt (bassSeedP);
     return s;
 }
 
@@ -479,6 +487,20 @@ void MelodyRipperProcessor::newMelody()
     setParam ("seed", (float) ((param ("seed") + 1 + juce::Random::getSystemRandom().nextInt (9998)) % 10000));
     rebuild (true);
     syncSigs();
+}
+
+void MelodyRipperProcessor::newBass()
+{
+    pushUndo();
+    const juce::ScopedLock sl (modelLock);
+    setParam ("bassseed", (float) ((param ("bassseed") + 1 + juce::Random::getSystemRandom().nextInt (9998)) % 10000));
+    rebuild (true);
+    syncSigs();
+}
+
+void MelodyRipperProcessor::spinPart (int part)
+{
+    if (part == Bass) newBass(); else if (part == Melody) newMelody(); else newChords();
 }
 
 void MelodyRipperProcessor::newChords()

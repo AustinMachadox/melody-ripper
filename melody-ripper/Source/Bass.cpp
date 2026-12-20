@@ -73,8 +73,8 @@ void writeBass (const GenSettings& s, Clip& clip)
     const bool own = s.bassFeel > 0;
     const Habit& h = own ? feels[juce::jlimit (0, (int) std::size (feels) - 1, s.bassFeel - 1)] : habits[juce::jlimit (0, (int) std::size (habits) - 1, s.genre)];
     const bool swing8 = genres()[(size_t) juce::jlimit (0, (int) genres().size() - 1, s.genre)].swing8;
-    const int main = roll (s.chordSeed, 1, s.genre) < 0.5f ? 0 : 1;
-    const int seed = s.chordSeed;
+    const int seed = s.chordSeed + s.bassVariant * 104729;
+    const int main = roll (seed, 1, s.genre) < 0.5f ? 0 : 1;
     const double lastBar = clip.beats - 4.01;
 
     int prev = -1;
@@ -98,7 +98,7 @@ void writeBass (const GenSettings& s, Clip& clip)
             const int bar = st / 16, pos = st % 16;
             const double at = c.start + st * 0.25;
             const bool closing = c.start + bar * 4.0 >= lastBar || std::fmod (c.start + bar * 4.0 + 4.0, 16.0) < 0.01;
-            const char* row = h.bars[(size_t) (closing ? 2 : (bar + i) % 2 == 1 && roll (seed, 2, 0) < 0.4f ? 1 - main : main)];
+            const char* row = h.bars[(size_t) (closing ? 2 : (bar + i) % 2 == 1 && roll (seed, 2, s.bassVariant ? bar + i * 7 : 0) < 0.4f ? 1 - main : main)];
             char ch = row[pos];
             if (ch == '-' || ch == '.') continue;
             if (ch == 'A' && steps - st > 4 && i + 1 < clip.numProg) ch = 'F';            // only lean on the next chord when it is close

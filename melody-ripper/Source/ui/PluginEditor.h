@@ -41,9 +41,9 @@ private:
         MelodyRipperEditor& ed;
         MelodyRipperProcessor& proc;
         Reels reels; Roll roll; Tiles tiles; Tweak tweak; Sheet sheet;
-        Field genre, key, scale, song, rich, sound, melSound, bassSound, bassFeel, length, source, colour, instrument, voicing;
+        Field genre, key, scale, song, rich, sound, melSound, bassSound, bassFeel, rhythm, length, source, colour, instrument, voicing, colourLevel, genreColour;
         Segment speed; Mixer hear; Fader fader;
-        Dome spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars;
+        Dome resetKnobs, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars;
         Lamp keep, bass, selectBars;
         std::array<std::unique_ptr<Knob>, 12> knobs;
         Ticket ticket;
