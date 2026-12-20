@@ -14,6 +14,18 @@ public:
     void recolour() { bedDirty = dirty = true; }        // the window decides when to redraw
     juce::String hint() const override;
 
+    // Zoom and bar selection. All three lanes share one time axis.
+    void zoomBy (double factor);
+    void zoomFit();
+    bool zoomed() const { return vSpan > 0.0; }
+    void setSelectMode (bool on) { selMode = on; if (! on) { selA = selB = -1; if (onSelection) onSelection(); } ghost = {}; repaint(); }
+    void selectBars (int a, int b) { selA = a; selB = b; repaint(); }
+    bool selectMode() const { return selMode; }
+    bool hasSelection() const { return selA >= 0; }
+    bool copyForward();                                     // the selected bars, copied into the bars that follow
+    std::function<void()> onSelection;
+    std::function<void (const juce::String&)> onSay;
+
     // Three lanes from the top: 0 melody, 1 chords, 2 bass. Each has a header.
     float laneTop (int i) const { float t = 0; for (int k = 0; k < i; ++k) t += share[(size_t) k]; return t * (float) getHeight(); }
     float laneHeight (int i) const { return share[(size_t) i] * (float) getHeight(); }
@@ -46,8 +58,11 @@ private:
     std::array<float, 3> wantShare() const;
     juce::Rectangle<float> bassBounds (const Note&, const Lane&) const;
     juce::Rectangle<float> marked() const;                   // the area of whatever is lit up under the mouse
-    float xAt (double beat) const { return (float) gutter + (float) (beat / view.clip.beats) * (float) (getWidth() - gutter); }
-    double beatAt (float x) const { return (x - (float) gutter) / (float) (getWidth() - gutter) * view.clip.beats; }
+    double span() const { return vSpan > 0.0 ? vSpan : view.clip.beats; }
+    float xAt (double beat) const { return (float) gutter + (float) ((beat - vStart) / span()) * (float) (getWidth() - gutter); }
+    double beatAt (float x) const { return vStart + (x - (float) gutter) / (float) (getWidth() - gutter) * span(); }
+    int barAt (float x) const { return juce::jlimit (0, juce::jmax (0, (int) std::ceil (view.clip.beats / 4.0 - 1e-6) - 1), (int) std::floor (beatAt (x) / 4.0)); }
+    void clampView();
     juce::Rectangle<float> noteBounds (const Note&, const Lane&) const;
     int hit (juce::Point<float>) const;
     int chordHit (juce::Point<float>) const;
@@ -92,6 +107,8 @@ private:
     int grabbed = -1, hotNote = -1, lastPitch = -1;
     double grabBeat = 0, startBeat = 0, lastLength = 0.5;
     juce::uint32 lastWheel = 0;
+    double vStart = 0, vSpan = 0;                  // the part of the clip in view; a span of 0 shows all of it
+    int selA = -1, selB = -1; bool selMode = false, selDrag = false;     // selected bars, first to last
     int hotLow = -1; bool hotEnd = false;
     bool handBass = false, atEnd = false;                    // which lane is being edited, and whether by the end of a note
     std::vector<Note> hand; int handAt = -1;

@@ -59,12 +59,19 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     lane (newChords, "New", "New chords. Locked ones stay"); newChords.onClick = [this] { ed.spinChords = true; proc.newChords(); };
     lane (minus, "-", "Remove the last chord"); minus.onClick = [this] { proc.removeSlot ((int) ed.view.slots.size() - 1); };
     lane (plus, "+", "Add a chord that fits"); plus.onClick = [this] { proc.addSlot(); };
+    lane (zoomOut, "-", "Zoom out. Ctrl and the mouse wheel does the same"); zoomOut.onClick = [this] { roll.zoomBy (1.0 / 1.6); };
+    lane (zoomIn, "+", "Zoom in on the notes. Ctrl and the mouse wheel does the same. The wheel then slides along"); zoomIn.onClick = [this] { roll.zoomBy (1.6); };
+    lane (zoomFit, "Fit", "Show the whole clip"); zoomFit.onClick = [this] { roll.zoomFit(); };
+    lane (copyBars, "Copy", "Copy the selected bars into the bars that follow. Press again to keep filling"); copyBars.onClick = [this] { roll.copyForward(); };
+    selectBars.label = "Select"; selectBars.help = "Drag across bars to pick them, then press Copy"; selectBars.state = [this] { return roll.selectMode(); }; selectBars.onClick = [this] { roll.setSelectMode (! roll.selectMode()); placeLanes(); };
+    roll.onSelection = [this] { placeLanes(); repaint(); };
+    roll.onSay = [this] (const juce::String& s) { ed.say (s, 2.5f); };
     keep.label = "Keep"; keep.help = "Hold on to this melody when you spin"; keep.state = [this] { return ed.view.keepMelody; }; keep.onClick = [this] { proc.setKeepMelody (! ed.view.keepMelody); };
     song.value = [this] { return ed.view.progName; }; song.size = 15;
     song.onOpen = [this] { sheet.open (Sheet::Page::Songbook); };
     song.help = "Browse 240 progressions";
     melSound.caption = "Sound"; melSound.size = 15; melSound.value = name ("melsound"); melSound.help = "Give the melody its own sound";
-    melSound.onOpen = [this] { ed.menuFor (melSound, "melsound", { 0, 6, 2, 7, 8, 3, 4, 5, 10, 11, 9, 12, 1 }); };
+    melSound.onOpen = [this] { ed.menuFor (melSound, "melsound", { 0, 6, 13, 2, 7, 8, 3, 4, 5, 10, 11, 9, 12, 1 }); };
     bassSound.caption = "Sound"; bassSound.size = 15; bassSound.value = [this] { const int i = proc.param ("basssound"); return i <= 1 ? juce::String ("Fits the genre") : proc.apvts.getParameter ("basssound")->getCurrentValueAsText(); };
     bassSound.help = "Which bass plays the line"; bassSound.onOpen = [this] { ed.menuFor (bassSound, "basssound", { 1, 2, 3, 4, 5 }); };
     bassFeel.caption = "Plays"; bassFeel.size = 15; bassFeel.value = name ("bassfeel"); bassFeel.onStep = stepper ("bassfeel");
@@ -78,7 +85,7 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     rich.help = "How many notes are stacked in each chord";
     sound.caption = "Sound"; // it belongs to the leading part: chords if they are on, then bass, then melody
     sound.value = [this] { return proc.hears (Parts::Chords) ? proc.apvts.getParameter ("sound")->getCurrentValueAsText() : proc.hears (Parts::Bass) ? bassSound.value() : melSound.value(); };
-    sound.onOpen = [this] { if (proc.hears (Parts::Chords)) ed.menuFor (sound, "sound", { 5, 1, 6, 7, 2, 3, 4, 0 }); else if (proc.hears (Parts::Bass)) ed.menuFor (sound, "basssound", { 1, 2, 3, 4, 5 }); else melSound.onOpen(); };
+    sound.onOpen = [this] { if (proc.hears (Parts::Chords)) ed.menuFor (sound, "sound", { 5, 12, 1, 6, 7, 2, 3, 4, 0 }); else if (proc.hears (Parts::Bass)) ed.menuFor (sound, "basssound", { 1, 2, 3, 4, 5 }); else melSound.onOpen(); };
     sound.help = "The built-in sound. Turn it off when the MIDI is playing another plugin";
 
     play.icon = Dome::Icon::Play; play.radius = 60; play.colour = quietMetal; play.help = "Play the loop. It also follows your DAW";
@@ -117,6 +124,8 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     colour.help = "Let the colour follow the music, or fix it";
     instrument.caption = "Melody plays like"; instrument.value = name ("instrument"); instrument.onStep = stepper ("instrument"); instrument.onOpen = [this] { ed.menuFor (instrument, "instrument"); };
     instrument.help = "Write the melody the way a guitarist, flautist and so on would play it. Anything leaves it open";
+    voicing.caption = "Chord voicing"; voicing.value = name ("voicing"); voicing.onStep = stepper ("voicing"); voicing.onOpen = [this] { ed.menuFor (voicing, "voicing"); };
+    voicing.help = "Guitar shapes: chords a hand can really hold on six strings, open chords low down and barres higher up";
     bass.label = "Root note under the chords"; bass.help = "Adds the root an octave below. The bass takes over when it is on"; bass.state = [this] { return proc.param ("bass") != 0; };
     bass.onClick = [this] { proc.pushUndo(); proc.setParam ("bass", proc.param ("bass") ? 0.0f : 1.0f); proc.regenerateIfNeeded(); };
     done.label = "Done"; done.radius = 6; done.fontSize = 20; done.colour = [] { return finish().accent; }; done.onClick = [this] { ed.showTweak (false); };
@@ -138,8 +147,8 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     }
 
     for (auto* c : std::initializer_list<juce::Component*> { &genre, &key, &scale, &undo, &redo, &help, &tweakBtn, &reels, &roll, &tiles, &speed, &rich, &sound, &play, &hear, &spin, &ticket,
-                                                             &newMelody, &clear, &keep, &melSound, &newChords, &song, &minus, &plus, &bassSound, &bassFeel }) addAndMakeVisible (*c);
-    for (auto* c : std::initializer_list<juce::Component*> { &source, &length, &colour, &instrument, &bass, &done }) tweak.addAndMakeVisible (*c);
+                                                             &newMelody, &clear, &keep, &zoomOut, &zoomIn, &zoomFit, &copyBars, &selectBars, &melSound, &newChords, &song, &minus, &plus, &bassSound, &bassFeel }) addAndMakeVisible (*c);
+    for (auto* c : std::initializer_list<juce::Component*> { &source, &length, &colour, &instrument, &voicing, &bass, &done }) tweak.addAndMakeVisible (*c);
     addChildComponent (tweak);
     addChildComponent (fader);
     addChildComponent (sheet);
@@ -163,10 +172,10 @@ void MelodyRipperEditor::Stage::resized()
     play.setBounds (20, 636, 100, 100); hear.setBounds (122, 652, 424, 68); spin.setBounds (540, 636, 412, 100); ticket.setBounds (944, 636, 240, 100);
 
     tweak.setBounds (24, 404, 1152, 344);
-    source.setBounds (22, 64, 330, 46); length.setBounds (22, 114, 330, 46); colour.setBounds (22, 164, 330, 46); bass.setBounds (28, 222, 300, 28);
+    source.setBounds (22, 64, 330, 46); length.setBounds (22, 114, 330, 46); colour.setBounds (22, 164, 330, 46);
     for (size_t i = 8; i < 12; ++i) knobs[i]->setBounds (412 + (int) ((i - 8) % 2) * 92, 66 + (int) ((i - 8) / 2) * 108, 92, 96);
     for (size_t i = 0; i < 8; ++i) knobs[i]->setBounds (690 + (int) (i % 4) * 106, 66 + (int) (i / 4) * 108, 106, 96);
-    instrument.setBounds (690, 286, 424, 46);
+    instrument.setBounds (690, 286, 424, 46); voicing.setBounds (22, 214, 330, 46); bass.setBounds (28, 268, 300, 28);
     done.setBounds (1030, 4, 118, 56);
     sheet.setBounds (24, 308, 1152, 440);
 }
@@ -179,6 +188,14 @@ void MelodyRipperEditor::Stage::placeLanes()
     melSound.setVisible (m && proc.parts() != Parts::Melody);
     newMelody.setBounds (rollX + 112, y (0) + 1, 70, 34); clear.setBounds (rollX + 180, y (0) + 1, 74, 34); keep.setBounds (rollX + 262, y (0) + 3, 90, 30);
     melSound.setBounds (rollX + rollW - 274, y (0), 272, 36);
+    // zoom and bar copy live in the header of the first lane that is showing
+    const int top = m ? y (0) : c ? y (1) : y (2);
+    const bool any = m || c || b;
+    for (auto* k : std::initializer_list<juce::Component*> { &zoomOut, &zoomIn, &zoomFit, &selectBars }) k->setVisible (any);
+    copyBars.setVisible (any && roll.hasSelection());
+    const int x0 = rollX + (m ? 366 : 270);
+    selectBars.setBounds (x0, top + 3, 84, 30); copyBars.setBounds (x0 + 90, top + 1, 66, 34);
+    zoomOut.setBounds (x0 + 170, top + 1, 38, 34); zoomIn.setBounds (x0 + 210, top + 1, 38, 34); zoomFit.setBounds (x0 + 250, top + 1, 46, 34);
 
     const int home = y (c || ! b ? 1 : 2);                  // with the chords off, their buttons move in with the bass
     newChords.setBounds (rollX + 112, home + 1, 70, 34); minus.setBounds (rollX + 180, home + 1, 42, 34); plus.setBounds (rollX + 218, home + 1, 42, 34);

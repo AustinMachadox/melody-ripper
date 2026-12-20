@@ -9,7 +9,7 @@ static int readInt (const std::atomic<float>* p) { return (int) std::lround (p->
 // Parameters that undo restores. Finish, sound and window size are left alone.
 static const char* const undoParams[] = { "genre", "source", "parts", "key", "scale", "custommask", "density", "leap", "gate", "swing",
                                           "repeat", "human", "lowoct", "range", "seed", "chords", "barsper", "progseed",
-                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument" };
+                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing" };
 
 juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::createLayout()
 {
@@ -20,7 +20,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     auto number = [&] (const char* id, const char* name, int lo, int hi, int def)
     { l.add (std::make_unique<AudioParameterInt> (ParameterID { id, 1 }, name, lo, hi, def)); };
 
-    const StringArray soundNames { "Off", "Electric piano", "Pluck", "Bells", "Pad", "Grand piano", "Warm synth", "Lead synth", "Synth bass", "Finger bass", "Upright bass", "808" };
+    const StringArray soundNames { "Off", "Electric piano", "Pluck", "Bells", "Pad", "Grand piano", "Warm synth", "Lead synth", "Synth bass", "Finger bass", "Upright bass", "808", "Acoustic guitar" };
     StringArray genreNames, scaleNames, keys;
     for (const auto& g : genres()) genreNames.add (g.name);
     for (const auto& s : scales()) scaleNames.add (s.name);
@@ -65,6 +65,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     number ("space", "Sound space", 0, 100, 25);
     // New in v0.9: what kind of player the melody is written for
     choice ("instrument", "Melody plays like", { "Anything", "Piano", "Guitar", "Synth lead", "Pluck", "Bells", "Bass", "Strings", "Flute" }, 0);
+    // New in v1.0: chord shapes that a guitarist can really hold
+    choice ("voicing", "Chord voicing", { "Smooth", "Guitar shapes" }, 0);
     return l;
 }
 
@@ -73,7 +75,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     auto get = [this] (const char* id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); raw.push_back ({ id, p }); return p; };
-    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument");
+    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
     for (auto* id : { "theme", "chords", "barsper", "richness" }) get (id);
@@ -130,6 +132,7 @@ GenSettings MelodyRipperProcessor::settings() const
     s.bass = readInt (genP[13]) != 0;
     s.rate = readInt (genP[14]);
     s.instrument = readInt (instrumentP);
+    s.voicing = readInt (voicingP);
     s.bassLine = (readInt (partsP) & Bass) != 0;
     s.bassFeel = readInt (bassFeelP);
     s.chordSeed = readInt (progSeedP);
@@ -148,6 +151,7 @@ std::array<int, 20> MelodyRipperProcessor::partSig() const
     s[15] = readInt (instrumentP);
     s[16] = readInt (partsP) & Bass;
     s[17] = readInt (bassFeelP);
+    s[18] = readInt (voicingP);
     return s;
 }
 
@@ -155,7 +159,7 @@ std::array<int, 20> MelodyRipperProcessor::melSig() const
 {
     auto s = partSig();
     s[2] = scaleMaskNow();
-    s[18] = readInt (genreP);
+    s[18] = readInt (genreP) * 2 + readInt (voicingP);
     s[19] = param ("richness") * 10 + param ("barsper");
     return s;
 }

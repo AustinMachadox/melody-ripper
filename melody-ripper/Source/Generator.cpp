@@ -1,4 +1,5 @@
 #include "Generator.h"
+#include "Guitar.h"
 #include <algorithm>
 #include <cmath>
 
@@ -344,7 +345,8 @@ void generateMelody (const GenSettings& given, Clip& clip)
             {
                 int low2 = o.pitch - 3;
                 while (low2 > o.pitch - 6 && ! inScale (low2)) --low2;
-                if (inScale (low2) && low2 >= 28) { Note d = nt; d.pitch = low2; d.velocity = juce::jmax (20, nt.velocity - 14); clip.melody[(size_t) clip.numMelody++] = d; }
+                const std::array<int, 2> pair { low2, o.pitch };
+                if (inScale (low2) && low2 >= 28 && (ins != 2 || guitar::playable (pair.data(), 2))) { Note d = nt; d.pitch = low2; d.velocity = juce::jmax (20, nt.velocity - 14); clip.melody[(size_t) clip.numMelody++] = d; }
             }
             if (ins == 8 && o.t > 0.2 && gap >= 0.5 && dice (951, i, 0) < 0.18f && clip.numMelody < maxMelody)
             {
@@ -368,8 +370,9 @@ void voiceChords (const GenSettings& s, Clip& clip)
         clip.chords[(size_t) clip.numChords++] = { juce::jlimit (0, 127, pitch), start, juce::jmax (0.05, len), vel };
     };
 
-    float prevCentre = 60.0f;
+    float prevCentre = 60.0f, handAt = 0.0f;
     std::array<int, 8> prev {}; int nPrev = 0;
+    const bool onGuitar = s.voicing == 1;
 
     for (int i = 0; i < clip.numProg; ++i)
     {
@@ -417,6 +420,31 @@ void voiceChords (const GenSettings& s, Clip& clip)
                 }
                 if (cost < bestCost) { bestCost = cost; best = v; prevCentre = prevCentre * 0.999f; }
             }
+        if (onGuitar && ! c.hand && c.type >= 0)           // swap in a shape a hand can really hold on the neck
+        {
+            const auto& t = theory::chordType (c.type);
+            guitar::Want w; w.root = c.root % 12; w.fifth = -1;
+            bool hasSeventh = false;
+            for (int k = 0; k < t.count; ++k) { const int iv = t.iv[k] % 12; w.mask |= 1 << ((c.root + t.iv[k]) % 12); if (iv == 10 || iv == 11) hasSeventh = true; }
+            const bool hasThird = (w.mask & ((1 << ((c.root + 3) % 12)) | (1 << ((c.root + 4) % 12)))) != 0;
+            for (int k = 0; k < t.count; ++k)
+            {
+                const int iv = t.iv[k], pc = (c.root + iv) % 12;
+                if (iv == 3 || iv == 4 || ((iv == 2 || iv == 5) && ! hasThird)) w.must |= 1 << pc;
+                if (iv == 10 || iv == 11) w.must |= 1 << pc;
+                if (iv == 9 && ! hasSeventh && t.count <= 4) w.must |= 1 << pc;
+                if (iv == 6 || iv == 7 || iv == 8) w.fifth = pc;
+                if (iv >= 13 && k == t.count - 1) w.top = pc;
+            }
+            const auto sh = guitar::find (w, handAt);
+            if (sh.count >= 3 && sh.cost < 40.0f)
+            {
+                std::array<int, 8> v {}; int n = 0;
+                for (int k = 0; k < 6; ++k) if (sh.fret[(size_t) k] >= 0) v[(size_t) n++] = guitar::open[(size_t) k] + sh.fret[(size_t) k];
+                std::sort (v.begin(), v.begin() + n);
+                best = v; np = n; handAt = sh.position;
+            }
+        }
         float sum = 0;
         for (int k = 0; k < np; ++k) sum += (float) best[(size_t) k];
         if (np > 0) prevCentre = sum / (float) np;
@@ -479,7 +507,7 @@ void voiceChords (const GenSettings& s, Clip& clip)
             }
             default: block (0, len - 0.04, 84); break;
         }
-        if (s.bass && ! s.bassLine)
+        if (s.bass && ! s.bassLine && ! onGuitar)
         {
             const int r = 36 + c.root;
             if (s.chordStyle == 5)

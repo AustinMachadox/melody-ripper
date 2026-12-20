@@ -4,13 +4,13 @@
 // natural-minor loop reads i bVII bVI. ":2" means two beats, ":8" two bars. No suffix is one bar.
 namespace theory
 {
-enum { GR = 1, HH = 2, RB = 4, PO = 8, JZ = 16, GO = 32, BL = 64, RK = 128, EL = 256, LA = 512, CI = 1024, LF = 2048, CL = 4096, OD = 8192 };
+enum { GR = 1, HH = 2, RB = 4, PO = 8, JZ = 16, GO = 32, BL = 64, RK = 128, EL = 256, LA = 512, CI = 1024, LF = 2048, CL = 4096, OD = 8192, GU = 16384 };
 
 const juce::StringArray& collections()
 {
     static const juce::StringArray c { "All-time greats", "Hip hop and trap", "R&B and soul", "Pop", "Jazz", "Gospel",
                                        "Blues", "Rock", "Electronic", "Latin and Afro", "Dark and cinematic",
-                                       "Lo-fi and dreamy", "Classical", "Off the map" };
+                                       "Lo-fi and dreamy", "Classical", "Off the map", "Guitar and folk" };
     return c;
 }
 
@@ -288,6 +288,21 @@ const Row rows[] =
     { "Quartal city", "i11 bIII6/9 iv11 bVII9sus4", MI, OD|JZ|RB, "" },
     { "Altered states", "i9 V7alt i9 bII7b5", HM, OD|JZ, "" },
     { "Reverse four-chord", "IV vi V I", MA, OD|PO, "" },
+
+    // ------------------------------------------------------------ guitar and folk
+    // Patterns a guitarist falls into because the chords sit under the fingers. Songs named are examples, not copies.
+    { "Rising Sun", "i bIII IV bVI i bIII V V", MI, GU|GR|BL|RK, "House of the Rising Sun. Folk, then the 1960s" },
+    { "Hey Joe cycle", "bVI bIII bVII IV I", MX, GU|GR|RK|BL, "Hey Joe. Falling fifths all the way home" },
+    { "Heaven's door", "I V ii7 I V IV", MA, GU|GR|RK, "Knockin' on Heaven's Door" },
+    { "Southern rock", "I bVII IV I", MX, GU|RK|GR, "Sweet Home Alabama" },
+    { "Boom-chick", "I IV I V", MA, GU|GR, "Johnny Cash and the country shuffle" },
+    { "Campfire standard", "I V vi IV", MA, GU|GR|PO, "Capo anywhere and sing" },
+    { "Hallelujah", "I vi I vi IV V I V I IV V vi IV V III7 vi", MA, GU|GR|GO, "The slow waltz climb" },
+    { "Twelve-bar on guitar", "I7:4 IV7:4 I7:8 IV7:8 I7:8 V7:4 IV7:4 I7:4 V7:4", 7, GU|BL|GR|RK, "Twelve bars, with the IV in bar two" },
+    { "Minor blues in the dark", "i7:16 iv7:8 i7:8 bVI7:4 V7:4 i7:4 V7:4", 7, GU|BL|CI, "Twelve bars in the dark" },
+    { "Ragtime strum", "III7:2 VI7:2 II7:2 V7:2 I:4", MA, GU|JZ|GR, "Dominants falling by fifths. Stride and ragtime" },
+    { "Country gospel", "I IV I V I IV V I", MA, GU|GO|GR, "The church and the porch" },
+    { "Folk waltz", "I:2 V7:2 I:2 IV:2", MA, GU|GR, "Three beats to the bar? Set the rate to 1/4" },
 };
 }
 

@@ -19,6 +19,8 @@ public:
     void spinFlash (float t) { stage.spin.burst = t; stage.spin.seed = 7; stage.spin.repaint(); }
     void showTweak (bool on) { stage.tweak.showing = on; if (on) { stage.tweak.setVisible (true); stage.tweak.toFront (false); } }
     float mood() const { return moodNow; }
+    Roll& getRoll() { return stage.roll; }
+    void showView (int slot) { (void) slot; }
 
 private:
     // The drawer with the finer controls. Closed until you ask for it.
@@ -39,10 +41,10 @@ private:
         MelodyRipperEditor& ed;
         MelodyRipperProcessor& proc;
         Reels reels; Roll roll; Tiles tiles; Tweak tweak; Sheet sheet;
-        Field genre, key, scale, song, rich, sound, melSound, bassSound, bassFeel, length, source, colour, instrument;
+        Field genre, key, scale, song, rich, sound, melSound, bassSound, bassFeel, length, source, colour, instrument, voicing;
         Segment speed; Mixer hear; Fader fader;
-        Dome spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear;
-        Lamp keep, bass;
+        Dome spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars;
+        Lamp keep, bass, selectBars;
         std::array<std::unique_ptr<Knob>, 12> knobs;
         Ticket ticket;
         juce::String toast;

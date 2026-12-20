@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0
+- Acoustic guitar sound (a plucked string and a wooden body), for the chords, the melody or both.
+- "Chord voicing: Guitar shapes" in the Tweak drawer. Chords are chosen from shapes a hand can hold: four frets of reach, four fingers, one barre, real string order. Open chords low down, barres higher.
+- Guitar melodies keep to the guitar's range and only use double-stops a hand can play.
+- Songbook: new "Guitar and folk" collection of 12 progressions players really use (Rising Sun, Hey Joe cycle, Heaven's door, twelve-bar blues and more).
+- Zoom (-, +, Fit, Ctrl and wheel) and a Select + Copy pair of buttons: pick bars, press Copy, the notes and chords go into the next bars.
+
+
 ## 0.9.0
 - A livelier Spin button: two dice tumble, a flash sweeps across and sparks fly out when you press it.
 - Melody plays like: in Tweak, pick Piano, Guitar, Synth lead, Pluck, Bells, Bass, Strings or Flute and the melody is written the way that player would play it. Each has its own range, busyness, leaps and note length. Guitar adds two-string stops, flute adds little ornaments, piano an occasional third below.

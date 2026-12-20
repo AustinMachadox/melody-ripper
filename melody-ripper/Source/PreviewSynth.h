@@ -9,8 +9,8 @@
 class PreviewSynth
 {
 public:
-    enum Sound { Off, Electric, Pluck, Bells, Pad, Grand, Warm, Lead, Bass, Finger, Upright, Sub, numSounds };
-    static bool isBass (int s) { return s >= Bass; }
+    enum Sound { Off, Electric, Pluck, Bells, Pad, Grand, Warm, Lead, Bass, Finger, Upright, Sub, Guitar, numSounds };
+    static bool isBass (int s) { return s >= Bass && s <= Sub; }
     struct Shape { float tone = 0.8f, bloom = 0.0f, space = 0.25f; };
 
     std::atomic<const Piano*> piano { nullptr };       // null until the recordings are decoded
@@ -71,6 +71,10 @@ private:
         float ic1 = 0, ic2 = 0;                        // filter memory
         const PianoNote* rec = nullptr; double at = 0, speed = 1;
         float lp[2] {};
+        // acoustic guitar: a plucked string (a delay line with loss) and the wooden body it rings
+        std::array<float, 2048> ks {};
+        int ksLen = 2, ksPos = 0; float ksApX = 0, ksApY = 0, ksApA = 0, loopGain = 0.99f;
+        float bodyLow[2] {}, bodyBand[2] {};
     };
     std::array<Voice, 48> voices;
     std::array<float, 3> levelNow { 1, 1, 1 };         // glides to the level asked for, so moving a fader never clicks
@@ -106,6 +110,30 @@ private:
         pick->inc = pick->goal = inc;
         pick->pan = juce::jlimit (-0.5f, 0.5f, (float) (note - 64) / 60.0f);
         if (isBass (kind)) pick->pan = 0;
+        if (kind == Guitar)
+        {
+            const double f = 440.0 * std::pow (2.0, (note - 69) / 12.0);
+            const double d = sr / f - 0.5;                                  // the two-point average delays by half a sample
+            pick->ksLen = juce::jlimit (2, 2047, (int) std::floor (d));
+            const double frac = d - (double) pick->ksLen;
+            pick->ksApA = (float) ((1.0 - frac) / (1.0 + frac));
+            const float t60 = juce::jlimit (1.1f, 4.2f, 4.6f - (float) note * 0.035f);        // low strings ring longer
+            pick->loopGain = (float) std::pow (10.0, -3.0 / (t60 * f));
+            // the pluck: noise shaped by how hard it is hit and where on the string, with the DC taken out
+            juce::Random r ((juce::int64) (note * 7919 + (int) (vel * 1000.0f) + (int) (pick->t * 0) + 11));
+            const int n = pick->ksLen;
+            const float soft = 0.25f + 0.65f * (1.0f - std::sqrt (vel));       // 0 bright, 1 mellow
+            float prev = 0, mean = 0;
+            for (int i = 0; i < n; ++i) { const float x = r.nextFloat() * 2.0f - 1.0f; prev += (1.0f - soft) * (x - prev); pick->ks[(size_t) i] = prev; }
+            const int at = juce::jmax (1, (int) ((0.12f + 0.08f * (float) (note % 5) / 4.0f) * (float) n));
+            for (int i = n - 1; i >= 0; --i) pick->ks[(size_t) i] -= 0.7f * pick->ks[(size_t) ((i + n - at) % n)];
+            for (int i = 0; i < n; ++i) mean += pick->ks[(size_t) i];
+            mean /= (float) n;
+            float peak = 0.001f;
+            for (int i = 0; i < n; ++i) { pick->ks[(size_t) i] -= mean; peak = juce::jmax (peak, std::abs (pick->ks[(size_t) i])); }
+            for (int i = 0; i < n; ++i) pick->ks[(size_t) i] /= peak;
+            pick->env = 1.0f; pick->vel = vel;
+        }
         if (kind == Grand || kind == Finger || kind == Upright)
         {
             pick->rec = Piano::nearest (kind == Grand ? p->notes : kind == Finger ? p->finger : p->upright, note);
@@ -158,6 +186,45 @@ private:
         }
     }
 
+    void renderGuitar (Voice& v, float* L, float* R, int num)
+    {
+        const float dt = (float) (1.0 / sr);
+        const float release = v.choke ? 0.012f : 0.16f + shape.bloom * 0.6f;
+        const float relMul = std::exp (-dt / release);
+        const float gain = 0.62f * (0.35f + 0.65f * v.vel);
+        const float ease = easing(), want = levels[part (v)];
+        float lev = levelNow[part (v)];
+        const float fa = 2.0f * std::sin (juce::MathConstants<float>::pi * 98.0f / (float) sr), fb = 2.0f * std::sin (juce::MathConstants<float>::pi * 205.0f / (float) sr);
+        const float gl = 1.0f - v.pan * 0.6f, gr = 1.0f + v.pan * 0.6f;
+        for (int i = 0; i < num; ++i)
+        {
+            v.t += dt;
+            if (! v.held) v.env *= relMul;
+            const int nx = v.ksPos + 1 == v.ksLen ? 0 : v.ksPos + 1;
+            const float y = v.ks[(size_t) v.ksPos];
+            const float avg = v.loopGain * 0.5f * (y + v.ks[(size_t) nx]);
+            const float ap = v.ksApA * (avg - v.ksApY) + v.ksApX;           // tunes the string between whole samples
+            v.ksApX = avg; v.ksApY = ap;
+            v.ks[(size_t) v.ksPos] = ap;
+            v.ksPos = nx;
+
+            // the body: the air in the box and the top plate, two broad resonances
+            float body = 0.0f;
+            for (int k = 0; k < 2; ++k)
+            {
+                const float f = k == 0 ? fa : fb;
+                v.bodyLow[k] += f * v.bodyBand[k];
+                const float high = y - v.bodyLow[k] - 0.35f * v.bodyBand[k];
+                v.bodyBand[k] += f * high;
+                body += v.bodyBand[k] * (k == 0 ? 0.55f : 0.40f);
+            }
+            const float s = (y * 0.85f + body) * v.env * gain;
+            lev += (want - lev) * ease;
+            L[i] += s * lev * gl; if (R) R[i] += s * lev * gr;
+        }
+        if ((! v.held && v.env < 0.0004f) || v.t > 9.0f) v.on = false;
+    }
+
     void renderSpan (juce::AudioBuffer<float>& out, int from, int num, float volume)
     {
         if (num <= 0) return;
@@ -172,6 +239,7 @@ private:
             const bool dry = v.ch == 2 && split;                    // the bass part has its own path
             float* VL = dry ? lowEnd.data() + from : L; float* VR = dry ? nullptr : R;
             if (v.rec != nullptr) { renderPiano (v, VL, VR, num); continue; }
+            if (v.kind == Guitar) { renderGuitar (v, VL, VR, num); continue; }
 
             float attack = 0.003f, decay = 1.1f, release = 0.13f;
             switch (v.kind)

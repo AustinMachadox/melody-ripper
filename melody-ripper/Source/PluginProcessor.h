@@ -177,7 +177,7 @@ private:
     void buildLiveClip();
 
     std::vector<std::pair<const char*, std::atomic<float>*>> raw;
-    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {};
+    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {}, *voicingP {};
     std::array<std::atomic<float>*, 3> levelP {};
     std::array<std::atomic<float>*, 15> genP {};
 

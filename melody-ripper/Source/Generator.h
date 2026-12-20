@@ -36,6 +36,7 @@ struct GenSettings
     float density = .6f, leap = .25f, gate = .8f, swing = 0, repeat = .7f, human = .2f;
     int lowOct = 5, range = 2, seed = 1;
     int chordStyle = 0;
+    int voicing = 0;                                // 0 smooth, close voicings; 1 shapes a guitarist can really play
     int instrument = 0;                             // 0 anything, then Piano, Guitar, Synth lead, Pluck, Bells, Bass, Strings, Flute
     int rate = 1;                                   // 1/4, 1/8, 1/8 triplet, 1/16
     bool bass = true;
