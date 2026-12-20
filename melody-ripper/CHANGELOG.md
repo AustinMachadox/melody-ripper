@@ -1,0 +1,54 @@
+# Changelog
+
+## 0.9.0
+- A livelier Spin button: two dice tumble, a flash sweeps across and sparks fly out when you press it.
+- Melody plays like: in Tweak, pick Piano, Guitar, Synth lead, Pluck, Bells, Bass, Strings or Flute and the melody is written the way that player would play it. Each has its own range, busyness, leaps and note length. Guitar adds two-string stops, flute adds little ornaments, piano an occasional third below.
+- Saved projects from 0.8 and earlier open with "Anything", exactly as before.
+
+## 0.8.0
+- A volume for each part. Hold a speaker and drag, or scroll over it. A quick click still mutes, right-click goes back to 100%. The ring shows the level. It also sets how hard the notes are played in the MIDI that goes out or gets ripped.
+- Chord and bass notes can be dragged sideways and stretched by the end, like the melody. Bass notes can also be moved up and down, added and taken out.
+- A chord you have timed by hand keeps its shape when you spin. Picking a way of playing puts the pattern back; so does "Put the original notes back".
+
+## 0.7.0
+- Much lighter on the computer. The colour drifts strip by strip instead of redrawing the whole window, pictures are copied straight to the screen, and only what changed is drawn.
+- Chords, melody and bass are three separate parts. Click a name to hear only that part, click its speaker to add it to the mix or take it out, or click All.
+- The bass has its own lane, sound and feel, and can play alongside the chords and the melody.
+- Spin, playback and Rip follow whatever is switched on. Each part goes to its own track.
+- Dragging the window edge no longer fills up memory.
+- Projects from 0.6 and earlier open with the same parts switched on.
+
+## 0.6.0
+- Edit the chords: drag a note up or down, click to add one, right-click to take it out. Works with every way of playing. An edited chord locks itself so Spin leaves it alone; right-click its name to put the original notes back.
+- The scale is drawn behind the chords and named on the keyboard. Notes snap to it; hold Shift for any note.
+- Choosing a bass sound plays a bass line, one note at a time, never the whole chord. The melody keeps its own sound.
+- Bass lines follow the genre: drill slides, trap sits still, jazz walks. Eight other feels to choose from.
+- A bass line can also play under the chords, and rips to its own track.
+- New sounds: recorded finger bass and upright bass, and an 808. The synth bass is warmer.
+- The window opens bigger, fits itself to small screens, and remembers the size you drag it to.
+- Fixed: very rarely, a chord and melody note on the same pitch could cut each other off.
+- Lighter on the computer: only the moving parts are redrawn, and it draws half as often when the machine is busy.
+
+## 0.5.0
+- Chords are the main view: every chord note is drawn as a block with its name, and chord names are a slim strip above.
+- Melody has its own lane, shape and colour. The notes of each chord are lit behind it so you can write on top.
+- Chords / Both / Melody switch: solo either part. Spin, playback and Rip follow it.
+- Clear wipes the melody in one click, and a cleared lane stays empty when you spin. Right-click and sweep erases notes.
+- Twelve ways to play the chords, shown as pictures: held, strum, guitar, pulse, offbeat, stabs, 3-3-2, up, down, up-down, broken, shuffle. With a speed control.
+- The colour follows the music and drifts slowly between dusky and golden. Tweak can fix it to one colour.
+- Recorded grand piano by default, plus warm synth, lead synth and bass. The melody can have its own sound.
+- Melodies in sparse genres no longer come out nearly empty.
+- 0.4 and 0.3 projects still load.
+
+## 0.4.0
+- New one-colour interface: one Spin button on the front, everything else in the Tweak drawer. Resizable.
+- 24 genres (was 8), 150 named scales plus custom (was 8), 38 chord types (was 9), 240 progressions (was 24).
+- Melodies are built from repeating motifs with phrase shape. Changing a chord adapts the tune instead of replacing it.
+- Chords use smooth inversions, optional bass note, eight rhythms and four levels of richness.
+- Lock a chord, Keep a melody, undo and redo up to 100 steps. Hand edits are no longer overwritten.
+- Built-in sound with Tone, Bloom, Space and Level.
+- Export melody, chords, or both as two tracks.
+- The audio thread never waits for the interface. Notes are released when the song position jumps.
+- v0.3 projects still load.
+
+Not yet verified inside FL Studio or any other DAW.

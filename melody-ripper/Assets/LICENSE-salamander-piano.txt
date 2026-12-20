@@ -1,0 +1,4 @@
+Grand piano recordings: Salamander Grand Piano V3 by Alexander Holm (Yamaha C5).
+Licensed under Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/
+Source: https://archive.org/details/SalamanderGrandPianoV3
+Changes: one velocity layer, trimmed, faded and re-encoded for this plugin.

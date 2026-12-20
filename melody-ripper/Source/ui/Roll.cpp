@@ -1,0 +1,779 @@
+#include "Roll.h"
+#include <cmath>
+using namespace look;
+using J = juce::Justification;
+
+static bool blackKey (int p) { const int c = p % 12; return c == 1 || c == 3 || c == 6 || c == 8 || c == 10; }
+
+// ==================================================================== geometry
+std::array<float, 3> Roll::wantShare() const
+{
+    switch (proc.parts())
+    {
+        case Parts::Melody:                 return { 0.62f, 0.38f, 0 };       // the chords stay in view, quietly, to write against
+        case Parts::Chords | Parts::Melody: return { 0.47f, 0.53f, 0 };
+        case Parts::Bass:                   return { 0, 0, 1 };
+        case Parts::Chords | Parts::Bass:   return { 0, 0.60f, 0.40f };
+        case Parts::Melody | Parts::Bass:   return { 0.55f, 0, 0.45f };
+        case Parts::All:                    return { 0.31f, 0.39f, 0.30f };
+        default:                            return { 0, 1, 0 };
+    }
+}
+Roll::Lane Roll::lane (int i) const
+{
+    const float root = i == 1 && strip() ? rootH + 4 : 0.0f;
+    return { { (float) gutter, laneTop (i) + header, (float) (getWidth() - gutter), juce::jmax (1.0f, laneHeight (i) - header - root - 4) },
+             i == 0 ? mLow : i == 1 ? cLow : bLow, i == 0 ? mHigh : i == 1 ? cHigh : bHigh };
+}
+
+juce::Rectangle<float> Roll::noteBounds (const Note& n, const Lane& l) const
+{
+    const float h = juce::jlimit (9.0f, 18.0f, l.row() - 1.0f), y = l.y (n.pitch) + l.row() * 0.5f;
+    const float x1 = xAt (n.start), x2 = juce::jmax (x1 + 8.0f, xAt (n.start + n.length) - 1.5f);
+    return { x1, y - h / 2, x2 - x1, h };
+}
+juce::Rectangle<float> Roll::chordBounds (const Note& n, const Lane& l, int gap) const
+{
+    const float x1 = xAt (n.start) + 1.5f, x2 = juce::jmax (x1 + 5.0f, xAt (n.start + n.length) - 0.5f);
+    if (n.pitch < 48 && strip()) return { x1, laneTop (2) - rootH - 3, x2 - x1, rootH };
+    const float h = juce::jlimit (6.0f, 22.0f, l.row() * (float) gap - 1.5f), y = l.y (n.pitch) + l.row() * 0.5f;
+    return { x1, y - h / 2, x2 - x1, h };
+}
+juce::Rectangle<float> Roll::bassBounds (const Note& n, const Lane& l) const
+{
+    const float x1 = xAt (n.start) + 1.5f, x2 = juce::jmax (x1 + 5.0f, xAt (n.start + n.length) - 0.5f), h = juce::jlimit (11.0f, 22.0f, l.row());
+    return { x1, l.y (n.pitch) + l.row() * 0.5f - h / 2, x2 - x1, h };
+}
+juce::Rectangle<float> Roll::marked() const
+{
+    auto a = ghost;
+    if (hotChord >= 0 && hotChord < (int) chords.size()) a = a.getUnion (chordBounds (chords[(size_t) hotChord], chordLane(), gaps[(size_t) hotChord]));
+    if (hotLow >= 0 && hotLow < (int) low.size())        a = a.getUnion (bassBounds (low[(size_t) hotLow], bassLane()));
+    if (hotNote >= 0 && hotNote < (int) notes.size())    a = a.isEmpty() ? noteBounds (notes[(size_t) hotNote], melodyLane()) : a.getUnion (noteBounds (notes[(size_t) hotNote], melodyLane()));
+    return a;
+}
+int Roll::hit (juce::Point<float> p) const
+{
+    if (! open (0)) return -1;
+    const auto l = melodyLane();
+    for (int i = (int) notes.size() - 1; i >= 0; --i) if (noteBounds (notes[(size_t) i], l).expanded (1.5f, 1.5f).contains (p)) return i;
+    return -1;
+}
+int Roll::chordHit (juce::Point<float> p) const
+{
+    if (! open (1)) return -1;
+    const auto l = chordLane();
+    for (int i = 0; i < (int) chords.size(); ++i) if (chordBounds (chords[(size_t) i], l, gaps[(size_t) i]).contains (p)) return i;
+    return -1;
+}
+
+int Roll::bassHit (juce::Point<float> p) const
+{
+    if (! open (2)) return -1;
+    const auto l = bassLane();
+    for (int i = (int) low.size() - 1; i >= 0; --i) if (bassBounds (low[(size_t) i], l).expanded (0, 2).contains (p)) return i;
+    return -1;
+}
+juce::Rectangle<float> Roll::blockBounds (int i, bool bass) const { return bass ? bassBounds (low[(size_t) i], bassLane()) : chordBounds (chords[(size_t) i], chordLane(), gaps[(size_t) i]); }
+bool Roll::byHand (int i, bool bass) const { return i >= 0 && i < (int) view.slots.size() && (bass ? view.slots[(size_t) i].bassByHand : ! view.slots[(size_t) i].chordHand.empty()); }
+
+void Roll::computeRange (bool keepView)
+{
+    const int oldBL = bLow, oldBH = bHigh;
+    const int oldLow = cLow, oldHigh = cHigh;
+    const int base = 12 * proc.param ("lowoct");
+    int lo = notes.empty() ? base : 127, hi = notes.empty() ? base + 14 : 0;
+    for (const auto& n : notes) { lo = juce::jmin (lo, n.pitch); hi = juce::jmax (hi, n.pitch); }
+    lo = juce::jmax (0, lo - 3); hi = juce::jmin (127, hi + 3);
+    while (hi - lo < 17) { if (hi < 127) ++hi; if (lo > 0 && hi - lo < 17) --lo; }
+    mLow = lo; mHigh = hi;
+
+    lo = 127; hi = 0;
+    gaps.assign (chords.size(), 3);
+    const bool bass = strip();
+    for (const auto& n : chords) if (! bass || n.pitch >= 48) { lo = juce::jmin (lo, n.pitch); hi = juce::jmax (hi, n.pitch); }
+    if (hi < lo) { lo = 52; hi = 68; }
+    for (size_t i = 0; i < chords.size(); ++i)                  // closest two notes that sound together
+        for (size_t j = i + 1; j < chords.size() && j < i + 8; ++j)
+            if (chords[j].start < chords[i].start + chords[i].length && chords[i].pitch != chords[j].pitch && (! bass || juce::jmin (chords[i].pitch, chords[j].pitch) >= 48))
+            {
+                const int d = std::abs (chords[i].pitch - chords[j].pitch);
+                gaps[i] = juce::jmin (gaps[i], d); gaps[j] = juce::jmin (gaps[j], d);
+            }
+    int bl = 127, bh = 0;
+    for (const auto& n : low) { bl = juce::jmin (bl, n.pitch); bh = juce::jmax (bh, n.pitch); }
+    if (bh < bl) { bl = 30; bh = 42; }
+    bLow = bl - 2; bHigh = bh + 2;
+    while (bHigh - bLow < 13) { ++bHigh; if (bHigh - bLow < 13) --bLow; }
+    if (keepView) { bLow = juce::jmin (oldBL, bl); bHigh = juce::jmax (oldBH, bh); }
+
+    cLow = lo - 2; cHigh = hi + 2;                              // a little room to move notes into
+    while (cHigh - cLow < 16) { ++cHigh; if (cHigh - cLow < 16) --cLow; }
+    if (keepView) { cLow = juce::jmin (oldLow, lo); cHigh = juce::jmax (oldHigh, hi); }
+}
+
+void Roll::update (const View& v, bool spinChords, bool spinMelody)
+{
+    if (grabbed >= 0 || mode == Mode::Erase) return;
+    const bool holding = mode == Mode::Chord || mode == Mode::HandMove || mode == Mode::HandStretch;
+    if (spinChords) { oldChords = chords; oldLow = low; rollC = 0; }
+    if (spinMelody) { oldNotes = notes; rollM = 0; }
+    view = v;
+    notes.assign (v.clip.melody.begin(), v.clip.melody.begin() + v.clip.numMelody);
+    while (! notes.empty() && notes.back().start >= v.clip.beats) notes.pop_back();
+    chords.assign (v.clip.chords.begin(), v.clip.chords.begin() + v.clip.numChords);
+    low.assign (v.clip.bass.begin(), v.clip.bass.begin() + v.clip.numBass);
+    computeRange (holding);
+    hotChord = hotLow = -1; ghost = {};
+    if (! started) { started = true; share = wantShare(); }
+    hotNote = -1; dirty = true;
+
+    // the rows behind only need drawing again if the key, the scale, the range or the chords under them changed
+    juce::uint64 k = 14695981039346656037ULL;
+    auto eat = [&k] (double x) { k = (k ^ (juce::uint64) juce::roundToInt (x * 16)) * 1099511628211ULL; };
+    for (int x : { v.key, v.scaleMask, v.minorKey ? 1 : 0, mLow, mHigh, cLow, cHigh, bLow, bHigh, strip() ? 1 : 0, v.clip.numProg }) eat (x);
+    eat (v.clip.beats);
+    for (int i = 0; i < v.clip.numProg; ++i) { const auto& c = v.clip.prog[(size_t) i]; eat (c.mask); eat (c.root); eat (c.start); }
+    if (k != bedKey) { bedKey = k; bedDirty = true; }
+    repaint();
+}
+
+void Roll::setPlayhead (bool on, double b)
+{
+    if (! on && ! playing) return;
+    const bool same = on && playing && b >= beat && b - beat < 1.0;
+    const double was = beat;
+    playing = on; beat = b;
+    if (! same) { repaint(); return; }
+
+    // Only redraw what moved: the line itself, and notes that are still flashing or have just ended.
+    float x1 = juce::jmin (xAt (was), xAt (b)) - 62, x2 = xAt (b) + 4;
+    auto add = [&] (const Note& n, juce::Rectangle<float> r, double tail)
+    {
+        if (b < n.start || was > n.start + n.length + tail + 0.05 || (b - n.start > 1.8 && b < n.start + n.length)) return;
+        x1 = juce::jmin (x1, r.getX() - 10); x2 = juce::jmax (x2, r.getRight() + 10);
+    };
+    const auto m = melodyLane(), c = chordLane(), l = bassLane();
+    const int mix = proc.parts();
+    if (mix & Parts::Chords) for (size_t i = 0; i < chords.size(); ++i) add (chords[i], chordBounds (chords[i], c, 2), 0);
+    if (mix & Parts::Bass)   for (const auto& n : low) add (n, bassBounds (n, l), 0);
+    if (mix & Parts::Melody) for (const auto& n : notes) add (n, noteBounds (n, m), 0.3);
+    repaint (juce::Rectangle<float> (x1, 0, x2 - x1, (float) getHeight()).getSmallestIntegerContainer());
+}
+
+int Roll::slotAt (double b) const
+{
+    int k = 0;
+    while (k + 1 < view.clip.numProg && view.clip.prog[(size_t) k + 1].start <= b + 1e-6) ++k;
+    return k;
+}
+int Roll::snapped (int pitch, bool any) const
+{
+    if (any) return pitch;
+    for (int d = 0; d < 7; ++d)
+        for (int p : { pitch - d, pitch + d })
+            if ((view.scaleMask >> (((p - view.key) % 12 + 12) % 12)) & 1) return p;
+    return pitch;
+}
+
+bool Roll::tick (float dt)
+{
+    bool any = false;
+    const auto want = wantShare();
+    if (share != want)
+    {
+        bool there = true;
+        for (size_t i = 0; i < 3; ++i) { share[i] += (want[i] - share[i]) * juce::jmin (1.0f, dt * 13.0f); there &= std::abs (share[i] - want[i]) < 0.003f; }
+        if (there) share = want;
+        bedDirty = dirty = any = true;
+        if (onLayout) onLayout();
+    }
+    for (auto* r : { &rollC, &rollM }) if (*r < 1) { *r = juce::jmin (1.0f, *r + dt / 0.85f); any = dirty = true; }
+    if (any) repaint();
+    return any;
+}
+
+// Columns roll in one after another, left to right, with the reels above them.
+float Roll::columnRoll (double start, float t) const
+{
+    const float at = (float) (start / view.clip.beats) * 0.45f;
+    const float u = juce::jlimit (0.0f, 1.0f, (t - at) / 0.55f);
+    return u < 0.5f ? 4 * u * u * u : 1 - std::pow (-2 * u + 2, 3.0f) / 2;
+}
+
+// ==================================================================== painting
+void Roll::drawNote (juce::Graphics& g, const Note& n, juce::Rectangle<float> r, float glow, bool hot)
+{
+    const float loud = (float) n.velocity / 127.0f;
+    const auto col = finish().melody.interpolatedWith (finish().lo, 0.40f * (1.0f - loud)).interpolatedWith (juce::Colours::white, 0.6f * glow);
+    const float rad = r.getHeight() / 2;                         // melody notes are pills, chord notes are blocks
+    if (glow > 0.01f)
+    {
+        g.setColour (finish().melody.withAlpha (0.12f * glow)); g.fillRoundedRectangle (r.expanded (9), rad + 9);
+        g.setColour (finish().melody.withAlpha (0.22f * glow)); g.fillRoundedRectangle (r.expanded (4), rad + 4);
+    }
+    g.setColour (finish().deep.withAlpha (0.8f)); g.fillRoundedRectangle (r.expanded (1.4f), rad + 1.4f);
+    g.setGradientFill (juce::ColourGradient (col.interpolatedWith (juce::Colours::white, 0.25f), 0, r.getY(), col, 0, r.getBottom(), false));
+    g.fillRoundedRectangle (r, rad);
+    if (hot) { g.setColour (juce::Colours::white); g.drawRoundedRectangle (r.expanded (2.5f), rad + 2.5f, 1.4f); }
+}
+
+void Roll::drawMelody (juce::Graphics& g, const std::vector<Note>& set, float t)
+{
+    const auto l = melodyLane();
+    if (l.r.getHeight() < 24) return;
+    for (const auto& n : set)
+    {
+        auto r = noteBounds (n, l);
+        if (t < 1) r = r.translated (0, (&set == &oldNotes ? -columnRoll (n.start, t) : 1.0f - columnRoll (n.start, t)) * l.r.getHeight() * 1.1f);
+        if (r.getBottom() < l.r.getY() || r.getY() > l.r.getBottom()) continue;
+        drawNote (g, n, r, 0, false);
+    }
+}
+
+void Roll::drawBlock (juce::Graphics& g, juce::Rectangle<float> r, int pitch, juce::Colour col, bool name)
+{
+    g.setColour (finish().deep.withAlpha (0.6f)); g.fillRoundedRectangle (r.translated (0, 1.5f), 3);
+    g.setGradientFill (juce::ColourGradient (col.interpolatedWith (juce::Colours::white, 0.16f), 0, r.getY(), col.interpolatedWith (finish().lo, 0.18f), 0, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 3);
+    if (name && r.getHeight() >= 10.5f && r.getWidth() > 20)
+    {
+        g.setColour (inkOn (col));
+        musicIn (g, bold (juce::jmin (14.0f, r.getHeight() + 0.5f)), theory::noteNameInKey (((pitch - view.key) % 12 + 12) % 12, view.key, view.minorKey), r.withTrimmedLeft (7).withWidth (juce::jmin (r.getWidth() - 8, 26.0f)), J::centredLeft);
+    }
+}
+
+void Roll::drawChords (juce::Graphics& g, const std::vector<Note>& set, float t, bool names)
+{
+    const auto l = chordLane();
+    const bool on = proc.hears (Parts::Chords), split2 = strip();
+    const float end = laneTop (2), floorY = end - (split2 ? rootH + 7 : 0);
+    for (size_t i = 0; i < set.size(); ++i)
+    {
+        const auto& n = set[i];
+        auto r = chordBounds (n, l, &set == &chords ? gaps[i] : 2);
+        const bool root = split2 && n.pitch < 48;              // the root rolls inside its own row
+        const float span = root ? rootH + 8 : floorY - l.r.getY() + 10;
+        if (t < 1) r = r.translated (0, (&set == &oldChords ? -columnRoll (n.start, t) : 1.0f - columnRoll (n.start, t)) * span);
+        const float top = root ? floorY : l.r.getY() - 2, bottom = root ? end : floorY;
+        r = r.getIntersection ({ r.getX(), top, r.getWidth(), bottom - top });
+        if (r.getHeight() < 1) continue;
+        auto col = finish().accent.interpolatedWith (finish().hi, n.pitch < 48 ? 0.55f : 0.18f);
+        if (! on) col = col.interpolatedWith (finish().lo, 0.62f);
+        drawBlock (g, r, n.pitch, col, names);
+    }
+}
+
+void Roll::drawBass (juce::Graphics& g, const std::vector<Note>& set, float t)
+{
+    const auto l = bassLane();
+    for (const auto& n : set)
+    {
+        auto r = bassBounds (n, l);
+        if (t < 1) r = r.translated (0, (&set == &oldLow ? -columnRoll (n.start, t) : 1.0f - columnRoll (n.start, t)) * (l.r.getHeight() + 10));
+        r = r.getIntersection ({ r.getX(), l.r.getY() - 2, r.getWidth(), l.r.getHeight() + 4 });
+        if (r.getHeight() >= 1) drawBlock (g, r, n.pitch, finish().accent.interpolatedWith (finish().hi, 0.48f), t >= 1);
+    }
+}
+
+// The scale you are in, drawn across the lane: rows outside it are dark. With strength, the notes of each chord light up as well.
+void Roll::litRows (juce::Graphics& g, const Lane& l, float strength)
+{
+    const float row = l.row(), left = (float) gutter, right = (float) getWidth();
+    for (int p = l.low; p <= l.high; ++p)
+    {
+        const int deg = ((p - view.key) % 12 + 12) % 12;
+        const bool in = (view.scaleMask >> deg) & 1;
+        const juce::Rectangle<float> r (left, l.y (p) + 0.5f, right - left, row - 1);
+        if (! in) { g.setColour (juce::Colours::black.withAlpha (0.20f)); g.fillRect (r); }
+        else if (strength <= 0) { g.setColour (finish().accent.withAlpha (deg == 0 ? 0.17f : 0.085f)); g.fillRect (r); }
+    }
+    if (strength <= 0) return;
+    for (int i = 0; i < view.clip.numProg; ++i)
+    {
+        const auto& ch = view.clip.prog[(size_t) i];
+        const float x1 = xAt (ch.start), x2 = xAt (ch.start + ch.beats);
+        for (int p = l.low; p <= l.high; ++p)
+        {
+            if (! ((ch.mask >> (p % 12)) & 1)) continue;
+            const bool root = p % 12 == ch.root;
+            const juce::Rectangle<float> r (x1 + 1, l.y (p) + 0.5f, x2 - x1 - 2, row - 1);
+            g.setColour (finish().accent.withAlpha (root ? 0.27f : 0.15f)); g.fillRect (r);
+            if (row > 7.0f && x2 - x1 > 70)
+            {
+                g.setColour (finish().pale.withAlpha (root ? 0.85f : 0.60f));
+                musicIn (g, bold (juce::jlimit (9.5f, 12.0f, row + 1)), theory::noteNameInKey (((p - view.key) % 12 + 12) % 12, view.key, view.minorKey), r.withTrimmedLeft (5).withWidth (24), J::centredLeft);
+            }
+        }
+    }
+}
+
+// A slim keyboard with the notes of the scale named on it
+void Roll::keyboard (juce::Graphics& g, const Lane& l)
+{
+    const float row = l.row();
+    for (int p = l.low; p <= l.high; ++p)
+    {
+        const int deg = ((p - view.key) % 12 + 12) % 12;
+        const bool in = (view.scaleMask >> deg) & 1, blk = blackKey (p);
+        const juce::Rectangle<float> k (0, l.y (p) + 0.4f, (float) gutter - 4, row - 0.8f);
+        const auto col = in ? (blk ? finish().accent.interpolatedWith (finish().lo, 0.35f) : finish().pale.interpolatedWith (finish().hi, 0.10f))
+                            : (blk ? finish().deep : finish().lo.interpolatedWith (finish().hi, 0.30f));
+        g.setColour (col); g.fillRect (k);
+        if (in && row > 7.5f)
+        {
+            g.setColour (inkOn (col).withAlpha (deg == 0 ? 1.0f : 0.8f));
+            musicIn (g, bold (juce::jlimit (8.5f, 12.0f, row + 1)), theory::noteNameInKey (deg, view.key, view.minorKey) + (deg == 0 ? juce::String (p / 12) : juce::String()), k.withTrimmedLeft (6), J::centredLeft);
+        }
+    }
+}
+
+// Everything that stays put while notes come and go
+void Roll::drawBed (juce::Graphics& g)
+{
+    const float w = (float) getWidth();
+    for (int i = 0; i < 3; ++i)
+    {
+        const float top = laneTop (i), h = laneHeight (i);
+        if (h < 2) continue;
+        // the melody sits on a raised shelf, so the lanes never blur together
+        g.setGradientFill (i == 0 ? juce::ColourGradient (finish().lo.interpolatedWith (finish().hi, 0.16f), 0, top, finish().lo.interpolatedWith (finish().deep, 0.35f), 0, top + h, false)
+                                  : juce::ColourGradient (finish().deep.interpolatedWith (finish().lo, 0.35f), 0, top, finish().deep, 0, top + h, false));
+        g.fillRect (0.0f, top, w, h + 1);
+        if (top > 1) { g.setColour (finish().deep.darker (0.4f)); g.fillRect (0.0f, top - 2, w, 3.0f); }
+
+        const auto l = lane (i);
+        if (l.r.getHeight() > 24)
+        {
+            const float end = top + h;
+            g.saveState(); g.reduceClipRegion (juce::Rectangle<float> (0, l.r.getY(), w, l.r.getHeight()).toNearestInt());
+            litRows (g, l, i == 1 ? 0.0f : 1.0f);
+            keyboard (g, l);
+            g.restoreState();
+            for (double b = 0; b < view.clip.beats - 0.01; b += 1.0)            // bars and beats, shared by all lanes
+            {
+                g.setColour (finish().pale.withAlpha (std::fmod (b, 4.0) < 0.01 ? 0.16f : 0.05f));
+                g.fillRect (xAt (b) - 0.5f, l.r.getY(), 1.0f, end - l.r.getY());
+            }
+            if (i == 1 && strip())
+            {
+                const float y = end - rootH - 7;
+                g.setColour (finish().pale.withAlpha (0.12f)); g.fillRect (0.0f, y, w, 1.0f);
+                g.setColour (finish().pale.withAlpha (0.75f)); g.setFont (text (12.5f)); g.drawText ("Root", juce::Rectangle<float> (0, y + 2, (float) gutter - 4, rootH + 3), J::centred);
+            }
+        }
+        if (h > (float) header)
+        {
+            static const char* titles[] = { "Melody", "Chords", "Bass" };
+            g.setFont (display (24)); g.setColour (i == 0 ? finish().melody : finish().accent);
+            g.drawText (titles[i], juce::Rectangle<float> (12, top + 1, 110, (float) header - 2), J::centredLeft);
+        }
+    }
+}
+
+void Roll::drawNotes (juce::Graphics& g)
+{
+    auto inside = [&] (int i, float above, auto&& draw)
+    {
+        const auto l = lane (i);
+        if (l.r.getHeight() < 12) return;
+        g.saveState(); g.reduceClipRegion (juce::Rectangle<float> (0, l.r.getY() - above, (float) getWidth(), laneTop (i) + laneHeight (i) - l.r.getY() + above).toNearestInt());
+        draw(); g.restoreState();
+    };
+    inside (1, 2, [&] { if (rollC < 1) drawChords (g, oldChords, rollC, false); drawChords (g, chords, rollC, rollC >= 1); });
+    inside (2, 2, [&] { if (rollC < 1) drawBass (g, oldLow, rollC); drawBass (g, low, rollC); });
+    inside (0, 0, [&] { if (rollM < 1) drawMelody (g, oldNotes, rollM); drawMelody (g, notes, rollM); });
+}
+
+void Roll::paint (juce::Graphics& g)
+{
+    begin (*this);
+    const float s = scaleOf (g);
+    const int w = juce::roundToInt ((float) getWidth() * s), h = juce::roundToInt ((float) getHeight() * s);
+    auto onto = [&] (juce::Image& i, auto&& draw)
+    {
+        juce::Graphics q (i);
+        q.addTransform (juce::AffineTransform::scale ((float) w / (float) getWidth(), (float) h / (float) getHeight()));
+        draw (q);
+    };
+    if (bed.getWidth() != w || bed.getHeight() != h)
+    {
+        bed = juce::Image (juce::Image::RGB, w, h, true, juce::SoftwareImageType());
+        still = juce::Image (juce::Image::RGB, w, h, true, juce::SoftwareImageType());
+        bedDirty = dirty = true;
+    }
+    if (bedDirty) { onto (bed, [this] (juce::Graphics& q) { drawBed (q); }); bedDirty = false; dirty = true; }
+    const bool moving = rollC < 1 || rollM < 1 || share != wantShare();          // in motion the notes go straight to the screen
+    if (moving) { blit (g, bed, getLocalBounds().toFloat()); drawNotes (g); }
+    else
+    {
+        if (dirty)
+        {
+            { juce::Image::BitmapData from (bed, juce::Image::BitmapData::readOnly), to (still, juce::Image::BitmapData::writeOnly); for (int y = 0; y < h; ++y) std::memcpy (to.getLinePointer (y), from.getLinePointer (y), (size_t) (w * from.pixelStride)); }
+            onto (still, [this] (juce::Graphics& q) { drawNotes (q); });
+            dirty = false;
+        }
+        blit (g, still, getLocalBounds().toFloat());
+    }
+    const auto m = melodyLane(), c = chordLane(), bl = bassLane();
+
+    if (notes.empty() && m.r.getHeight() > 60 && rollM >= 1)
+    {
+        const juce::String msg (view.live ? "Your melody appears here while you play" : "Click to write your own melody. The lit rows are notes in the chord");
+        const auto f = text (16);
+        const auto box = juce::Rectangle<float> (musicWidth (f, msg) + 40, 36).withCentre (m.r.getCentre());
+        g.setColour (finish().deep.withAlpha (0.82f)); g.fillRoundedRectangle (box, 6);
+        g.setColour (finish().pale); g.setFont (f); g.drawText (msg, box, J::centred);
+    }
+    if (! ghost.isEmpty())
+    {
+        g.setColour (finish().pale.withAlpha (0.14f)); g.fillRoundedRectangle (ghost, 3);
+        g.setColour (finish().pale.withAlpha (0.75f)); g.drawRoundedRectangle (ghost.reduced (0.7f), 3, 1.4f);
+        musicIn (g, bold (juce::jlimit (9.5f, 14.0f, ghost.getHeight() + 0.5f)), "+ " + theory::noteNameInKey (((ghostPitch - view.key) % 12 + 12) % 12, view.key, view.minorKey), ghost.withTrimmedLeft (7).withWidth (50), J::centredLeft);
+    }
+    if (hotChord >= 0 && hotChord < (int) chords.size())
+    {
+        g.setColour (juce::Colours::white); g.drawRoundedRectangle (chordBounds (chords[(size_t) hotChord], c, gaps[(size_t) hotChord]).expanded (1.5f), 4, 1.6f);
+    }
+    if (hotLow >= 0 && hotLow < (int) low.size())
+    {
+        g.setColour (juce::Colours::white); g.drawRoundedRectangle (bassBounds (low[(size_t) hotLow], bl).expanded (1.5f), 4, 1.6f);
+    }
+    if (hotNote >= 0 && hotNote < (int) notes.size()) drawNote (g, notes[(size_t) hotNote], noteBounds (notes[(size_t) hotNote], m), 0, true);
+
+    if (playing)
+    {
+        auto flash = [&] (const Note& n, juce::Rectangle<float> r)
+        {
+            if (beat < n.start || beat >= n.start + n.length) return;
+            const float hitGlow = (float) std::exp (-(beat - n.start) * 2.2);
+            g.setColour (juce::Colours::white.withAlpha (0.20f + 0.50f * hitGlow)); g.fillRoundedRectangle (r, 3);
+            g.setColour (finish().accent.withAlpha (0.16f + 0.20f * hitGlow)); g.drawRoundedRectangle (r.expanded (2.5f), 5, 4);
+            if (r.getHeight() >= 10.5f && r.getWidth() > 20)
+            {
+                g.setColour (ink);
+                musicIn (g, bold (juce::jmin (14.0f, r.getHeight() + 0.5f)), theory::noteNameInKey (((n.pitch - view.key) % 12 + 12) % 12, view.key, view.minorKey), r.withTrimmedLeft (7).withWidth (juce::jmin (r.getWidth() - 8, 26.0f)), J::centredLeft);
+            }
+        };
+        if (! moving && proc.hears (Parts::Chords) && open (1)) for (size_t i = 0; i < chords.size(); ++i) flash (chords[i], chordBounds (chords[i], c, gaps[i]));
+        if (! moving && proc.hears (Parts::Bass) && open (2))   for (const auto& n : low) flash (n, bassBounds (n, bl));
+        if (! moving && proc.hears (Parts::Melody) && m.r.getHeight() > 24)
+            for (const auto& n : notes)
+            {
+                const double since = beat - n.start;
+                if (since < 0 || since > n.length + 0.3) continue;
+                drawNote (g, n, noteBounds (n, m), since <= n.length ? 1.0f : 1.0f - (float) ((since - n.length) / 0.3), false);
+            }
+        const float x = xAt (beat);
+        auto line = [&] (float y1, float y2)
+        {
+            const float x0 = juce::jmax ((float) gutter, x - 60);
+            g.setGradientFill (juce::ColourGradient (finish().pale.withAlpha (0.0f), x - 60, 0, finish().pale.withAlpha (0.13f), x, 0, false)); g.fillRect (x0, y1, x - x0, y2 - y1);
+            g.setColour (finish().pale); g.fillRect (x - 0.75f, y1, 1.5f, y2 - y1);
+        };
+        if (m.r.getHeight() > 24) line (m.r.getY(), m.r.getBottom());
+        if (c.r.getHeight() > 24) line (c.r.getY(), laneTop (2));
+        if (bl.r.getHeight() > 24) line (bl.r.getY(), (float) getHeight());
+    }
+}
+
+// ================================================================ interaction
+juce::String Roll::hint() const
+{
+    if ((hotChord >= 0 || hotLow >= 0) && hotEnd) return "Drag the end to make this note longer or shorter";
+    if (hotChord >= 0 && chords[(size_t) hotChord].pitch < 48) return "The root follows the chord. Drag it sideways, or pull its end to change how long it lasts";
+    if (hotChord >= 0) return "Drag up or down to change the note, sideways to move it in time, or pull its end. Right-click to take it out. Shift reaches notes outside the scale";
+    if (hotLow >= 0) return "Drag to move this note, pull its end to change its length. Right-click to take it out";
+    if (! ghost.isEmpty()) return ghost.getY() >= laneTop (2) ? "Click to add a bass note" : "Click to add this note to the chord";
+    if (hotNote >= 0) return "Drag to move, pull the end to stretch, right-click to erase";
+    return {};
+}
+void Roll::mouseMove (const juce::MouseEvent& e)
+{
+    const auto before = marked();
+    const int h = hit (e.position);
+    const bool moved = h != hotNote;
+    hotNote = h;
+    const bool end = h >= 0 && e.position.x > noteBounds (notes[(size_t) h], melodyLane()).getRight() - 7;
+
+    // chords and bass: light up the note under the mouse, or show where a click would add one
+    int over = -1, overLow = -1; juce::Rectangle<float> g0; int gp = 0; bool tail = false;
+    const bool canEdit = ! view.live && view.clip.numProg > 0 && h < 0;
+    const bool bass = e.position.y >= laneTop (2);
+    const auto l = bass ? bassLane() : chordLane();
+    const int ci = ! canEdit ? -1 : bass ? bassHit (e.position) : chordHit (e.position);
+    if (ci >= 0)
+    {
+        (bass ? overLow : over) = ci;
+        const auto b = blockBounds (ci, bass);
+        tail = e.position.x > b.getRight() - juce::jmin (9.0f, b.getWidth() * 0.4f);
+    }
+    else if (canEdit && open (bass ? 2 : 1) && l.r.contains (e.position))
+    {
+        const double at = beatAt (e.position.x);
+        const int sl = slotAt (at);
+        const auto& ch = view.clip.prog[(size_t) sl];
+        gp = snapped (l.pitch (e.position.y), e.mods.isShiftDown());
+        bool room = bass || gp >= 48;
+        double from = ch.start, len = ch.beats;
+        if (bass || byHand (sl, false)) { from = std::floor (at * 4.0) / 4.0; len = juce::jmin (blockLength, ch.start + ch.beats - from); }
+        else { room &= ch.numNotes < 8; for (int k = 0; k < ch.numNotes; ++k) room &= ch.notes[(size_t) k] != gp; }
+        if (room)
+        {
+            const float gh = bass ? bassBounds ({ gp, 0, 1, 90 }, l).getHeight() : juce::jlimit (9.0f, 20.0f, l.row() * 2 - 1);
+            g0 = { xAt (from) + 1.5f, l.y (gp) + l.row() / 2 - gh / 2, xAt (from + len) - xAt (from) - 2, gh };
+        }
+    }
+    if (moved || over != hotChord || overLow != hotLow || g0 != ghost)
+    {
+        hotChord = over; hotLow = overLow; ghost = g0; ghostPitch = gp;
+        for (const auto& a : { before, marked() }) if (! a.isEmpty()) repaint (a.expanded (6).getSmallestIntegerContainer());
+    }
+    hotEnd = tail;
+    setMouseCursor (end || tail ? juce::MouseCursor::LeftRightResizeCursor : h >= 0 || ci >= 0 ? juce::MouseCursor::DraggingHandCursor
+                                : ! ghost.isEmpty() ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
+// A press on the chords or the bass. Nothing changes until the mouse moves, unless it adds or removes a note.
+void Roll::blockDown (const juce::MouseEvent& e, bool bass)
+{
+    const auto l = bass ? bassLane() : chordLane();
+    const auto part = bass ? Parts::Bass : Parts::Chords;
+    if (e.position.x < (float) gutter) { if (l.r.withLeft (0).contains (e.position)) proc.auditionNote (l.pitch (e.position.y), part); return; }
+    if (view.clip.numProg == 0) return;
+    const int h = bass ? bassHit (e.position) : chordHit (e.position);
+    if (h < 0 && ! l.r.contains (e.position)) return;
+
+    handBass = bass; undoSaved = false; pressAt = e.position; handAt = -1;
+    if (h >= 0)
+    {
+        pressed = (bass ? low : chords)[(size_t) h];
+        const auto b = blockBounds (h, bass);
+        atEnd = e.position.x > b.getRight() - juce::jmin (9.0f, b.getWidth() * 0.4f);
+    }
+    else
+    {
+        pressed = { snapped (l.pitch (e.position.y), e.mods.isShiftDown()), std::floor (beatAt (e.position.x) * 4.0) / 4.0, 0, 92 };
+        atEnd = false;
+    }
+    grabBeat = beatAt (e.position.x);
+    slot = slotAt (pressed.start + 1.0e-6);
+    const auto& c = view.clip.prog[(size_t) slot];
+    const bool own = bass || byHand (slot, false);
+    const int pitch = pressed.pitch;
+
+    voicing.assign (c.notes.begin(), c.notes.begin() + c.numNotes);
+    auto find = [&] (int p) { const auto it = std::find (voicing.begin(), voicing.end(), p); return it == voicing.end() ? -1 : (int) (it - voicing.begin()); };
+    voice = bass || pitch < 48 ? -1 : find (pitch); lift = 0;
+    if (voice < 0 && h >= 0 && ! bass && pitch >= 48) { voice = find (pitch - 12); lift = 12; }       // patterns that climb also play the lowest note an octave up
+
+    if (e.mods.isPopupMenu() || e.mods.isCtrlDown())
+    {
+        mode = Mode::None;
+        if (h < 0 || (! bass && pitch < 48)) return;
+        if (own)
+        {
+            takeHand (pressed);
+            int left = 0; for (const auto& n : hand) left += n.pitch >= 48;
+            if (handAt < 0 || (! bass && left < 2)) return;                    // a chord keeps at least one note
+            proc.pushUndo(); hand.erase (hand.begin() + handAt); pushHand();
+        }
+        else if (voice >= 0 && voicing.size() > 1) { proc.pushUndo(); voicing.erase (voicing.begin() + voice); proc.setVoicing (slot, voicing); }
+        return;
+    }
+    if (h < 0)
+    {
+        if (own)
+        {
+            if (! bass && pitch < 48) return;
+            takeHand (pressed);
+            const double room = c.start + c.beats - pressed.start;
+            pressed.length = juce::jmin (blockLength, room);
+            Note n = pressed; n.start -= c.start;
+            hand.push_back (n); handAt = (int) hand.size() - 1;
+            proc.pushUndo(); undoSaved = true;
+            mode = Mode::HandMove;
+            pushHand();
+        }
+        else
+        {
+            if (pitch < 48 || voicing.size() >= 8 || voice >= 0) return;
+            proc.pushUndo(); undoSaved = true;
+            voicing.push_back (pitch); voice = (int) voicing.size() - 1;
+            mode = Mode::Chord;
+            proc.setVoicing (slot, voicing);
+            pressed.start = c.start; pressed.length = c.beats;
+        }
+    }
+    else mode = Mode::Chord;
+    lastPitch = pitch;
+    proc.auditionNote (pitch, part);
+}
+
+void Roll::takeHand (const Note& target)
+{
+    const auto& c = view.clip.prog[(size_t) slot];
+    hand.clear(); handAt = -1;
+    double best = 1e9;
+    for (auto n : handBass ? low : chords)
+    {
+        if (n.start < c.start - 1e-6 || n.start >= c.start + c.beats - 1e-6) continue;
+        const double off = std::abs (n.start - target.start);
+        if (n.pitch == target.pitch && target.length > 0 && off < best) { best = off; handAt = (int) hand.size(); }
+        n.start -= c.start;
+        hand.push_back (n);
+    }
+}
+void Roll::pushHand() { proc.setHand (slot, handBass, hand); }
+
+void Roll::push()
+{
+    for (int i = 0; i < (int) notes.size() && i < maxMelody; ++i) view.clip.melody[(size_t) i] = notes[(size_t) i];
+    view.clip.numMelody = juce::jmin (maxMelody, (int) notes.size());
+    proc.setMelody (notes);
+    dirty = true;
+    repaint();
+}
+
+void Roll::eraseAt (juce::Point<float> p)
+{
+    const int h = hit (p);
+    if (h < 0) return;
+    notes.erase (notes.begin() + h);
+    hotNote = -1;
+    push();
+}
+
+void Roll::mouseDown (const juce::MouseEvent& e)
+{
+    if (view.live) return;
+    const auto l = melodyLane();
+    if (e.position.y >= laneTop (2))
+    {
+        ghost = {}; blockDown (e, true); return;
+    }
+    if (e.position.y >= laneTop (1)) { ghost = {}; blockDown (e, false); return; }
+    if (! l.r.withLeft (0).contains (e.position)) return;
+    if (e.position.x < (float) gutter) { proc.auditionNote (l.pitch (e.position.y)); return; }
+
+    proc.pushUndo();
+    if (e.mods.isPopupMenu() || e.mods.isCtrlDown()) { mode = Mode::Erase; eraseAt (e.position); return; }
+
+    const int h = hit (e.position);
+    if (h >= 0)
+    {
+        const auto& n = notes[(size_t) h];
+        grabbed = h;
+        mode = e.position.x > noteBounds (n, l).getRight() - 7 ? Mode::Stretch : Mode::Move;
+        startBeat = n.start; lastLength = n.length;
+    }
+    else if ((int) notes.size() < maxMelody)
+    {
+        Note n;
+        n.pitch = l.pitch (e.position.y);
+        n.start = juce::jlimit (0.0, view.clip.beats - 0.25, std::floor (beatAt (e.position.x) * 4.0) / 4.0);
+        n.length = juce::jmin (juce::jmax (0.25, std::round (lastLength * 4.0) / 4.0), view.clip.beats - n.start);
+        n.velocity = 100;
+        notes.push_back (n);
+        grabbed = (int) notes.size() - 1;
+        mode = Mode::Move;
+        startBeat = n.start;
+        push();
+    }
+    if (grabbed < 0) return;
+    grabBeat = beatAt (e.position.x);
+    lastPitch = notes[(size_t) grabbed].pitch;
+    hotNote = grabbed;
+    proc.auditionNote (lastPitch);
+    repaint();
+}
+
+void Roll::mouseDrag (const juce::MouseEvent& e)
+{
+    if (mode == Mode::Erase)          // sweep over notes to wipe them, like FL
+    {
+        eraseAt (e.position);
+        return;
+    }
+    if (mode == Mode::Chord || mode == Mode::HandMove || mode == Mode::HandStretch)
+    {
+        const auto l = handBass ? bassLane() : chordLane();
+        const auto part = handBass ? Parts::Bass : Parts::Chords;
+        const double d = std::round ((beatAt (e.position.x) - grabBeat) * 4.0) / 4.0;
+        const int up = (int) std::round ((pressAt.y - e.position.y) / l.row());
+        const bool isRoot = ! handBass && pressed.pitch < 48;
+        if (mode == Mode::Chord)
+        {
+            const bool own = handBass || byHand (slot, false);
+            if (std::abs (d) < 0.01 && (up == 0 || atEnd || isRoot)) return;
+            if (std::abs (d) > 0.01 || own)                // sideways, or already timed by hand: from now on it is this one note
+            {
+                if (voice >= 0 && voice < (int) voicing.size()) pressed.pitch = voicing[(size_t) voice] + lift;
+                takeHand (pressed);
+                if (handAt < 0) return;
+                mode = atEnd ? Mode::HandStretch : Mode::HandMove;
+            }
+            else
+            {
+                if (voice < 0) return;
+                const int p = juce::jlimit (48, 88, snapped (lastPitch + up, e.mods.isShiftDown()) - lift);
+                if (p == voicing[(size_t) voice] || std::find (voicing.begin(), voicing.end(), p) != voicing.end()) return;
+                if (! undoSaved) { proc.pushUndo(); undoSaved = true; }
+                voicing[(size_t) voice] = p;
+                proc.setVoicing (slot, voicing);
+                proc.auditionNote (p + lift, part);
+                return;
+            }
+        }
+        const auto& c = view.clip.prog[(size_t) slot];
+        auto& n = hand[(size_t) handAt];
+        const auto was = n;
+        if (mode == Mode::HandStretch)
+        {
+            const double start = c.start + n.start;
+            n.length = juce::jlimit (0.125, view.clip.beats - start, std::round (beatAt (e.position.x) * 4.0) / 4.0 - start);
+            blockLength = juce::jlimit (0.25, 4.0, std::round (n.length * 4.0) / 4.0);
+        }
+        else
+        {
+            n.start = juce::jlimit (0.0, juce::jmax (0.0, c.beats - 0.25), pressed.start - c.start + d);
+            if (! isRoot)
+            {
+                n.pitch = juce::jlimit (handBass ? 24 : 48, handBass ? 52 : 88, up == 0 ? lastPitch : snapped (lastPitch + up, e.mods.isShiftDown()));
+                if (n.pitch != was.pitch) proc.auditionNote (n.pitch, part);
+            }
+        }
+        if (n.pitch == was.pitch && std::abs (n.start - was.start) < 1e-6 && std::abs (n.length - was.length) < 1e-6) return;
+        if (! undoSaved) { proc.pushUndo(); undoSaved = true; }
+        pushHand();
+        return;
+    }
+    if (grabbed < 0 || grabbed >= (int) notes.size()) return;
+    auto& n = notes[(size_t) grabbed];
+    const double d = std::round ((beatAt (e.position.x) - grabBeat) * 4.0) / 4.0;
+    if (mode == Mode::Move)
+    {
+        n.start = juce::jlimit (0.0, juce::jmax (0.0, view.clip.beats - 0.25), startBeat + d);
+        n.pitch = melodyLane().pitch (e.position.y);
+        if (n.pitch != lastPitch) { lastPitch = n.pitch; proc.auditionNote (n.pitch); }
+    }
+    else
+    {
+        n.length = juce::jlimit (0.125, view.clip.beats - n.start, std::round (beatAt (e.position.x) * 4.0) / 4.0 - n.start);
+        lastLength = n.length;
+    }
+    push();
+}
+void Roll::mouseUp (const juce::MouseEvent&) { grabbed = -1; handAt = -1; mode = Mode::None; computeRange(); dirty = bedDirty = true; repaint(); }
+
+void Roll::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const int h = hit (e.position);
+    if (h < 0 || view.live) return;
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - lastWheel > 800) proc.pushUndo();
+    lastWheel = now;
+    auto& n = notes[(size_t) h];
+    n.velocity = juce::jlimit (10, 127, n.velocity + juce::roundToInt (w.deltaY * 40.0f));
+    push();
+}

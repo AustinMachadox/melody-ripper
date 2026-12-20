@@ -1,0 +1,3 @@
+Finger bass (f*.ogg): PBF by chickenpickin, https://github.com/chickenpickin/PBF - CC0 1.0 (public domain)
+Upright bass (u*.ogg): double bass pizzicato by D. Smolken, https://github.com/sfzinstruments/dsmolken.double-bass - CC0 1.0 (public domain)
+Trimmed, levelled, mixed to mono and re-encoded for Melody Ripper.

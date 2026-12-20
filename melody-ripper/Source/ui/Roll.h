@@ -1,0 +1,103 @@
+#pragma once
+#include "Controls.h"
+
+// The notes. Chords are always in view with their names on them. The melody has its own lane above,
+// with the notes of each chord lit behind it, so you can write on top of what is playing.
+class Roll : public Control
+{
+public:
+    static constexpr int gutter = 44, header = 36;
+    explicit Roll (MelodyRipperProcessor& p) : proc (p) {}
+    void update (const View&, bool spinChords, bool spinMelody);
+    bool tick (float dt);
+    void setPlayhead (bool on, double beat);
+    void recolour() { bedDirty = dirty = true; }        // the window decides when to redraw
+    juce::String hint() const override;
+
+    // Three lanes from the top: 0 melody, 1 chords, 2 bass. Each has a header.
+    float laneTop (int i) const { float t = 0; for (int k = 0; k < i; ++k) t += share[(size_t) k]; return t * (float) getHeight(); }
+    float laneHeight (int i) const { return share[(size_t) i] * (float) getHeight(); }
+    bool open (int i) const { return laneHeight (i) > (float) header; }
+    std::function<void()> onLayout;
+    juce::Rectangle<float> noteArea (bool bass, int i) const { return i < (int) (bass ? low : chords).size() ? blockBounds (i, bass) : juce::Rectangle<float>(); }
+    float rowHeight (bool bass) const { return (bass ? bassLane() : chordLane()).row(); }
+
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { hotNote = hotChord = hotLow = -1; ghost = {}; hover = false; repaint(); }
+    using Parts = MelodyRipperProcessor::Parts;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+private:
+    struct Lane
+    {
+        juce::Rectangle<float> r; int low = 60, high = 72;
+        float row() const { return r.getHeight() / (float) (high - low + 1); }
+        float y (int pitch) const { return r.getY() + (float) (high - pitch) * row(); }
+        int pitch (float yy) const { return juce::jlimit (low, high, high - (int) std::floor ((yy - r.getY()) / row())); }
+    };
+    Lane lane (int i) const;
+    Lane melodyLane() const { return lane (0); }
+    Lane chordLane() const { return lane (1); }
+    Lane bassLane() const { return lane (2); }
+    std::array<float, 3> wantShare() const;
+    juce::Rectangle<float> bassBounds (const Note&, const Lane&) const;
+    juce::Rectangle<float> marked() const;                   // the area of whatever is lit up under the mouse
+    float xAt (double beat) const { return (float) gutter + (float) (beat / view.clip.beats) * (float) (getWidth() - gutter); }
+    double beatAt (float x) const { return (x - (float) gutter) / (float) (getWidth() - gutter) * view.clip.beats; }
+    juce::Rectangle<float> noteBounds (const Note&, const Lane&) const;
+    int hit (juce::Point<float>) const;
+    int chordHit (juce::Point<float>) const;
+    juce::Rectangle<float> chordBounds (const Note&, const Lane&, int gap) const;
+    void computeRange (bool keepView = false);
+    bool strip() const { return proc.param ("bass") != 0 && ! proc.hears (Parts::Bass); }      // the held root has a row under the chords
+    static constexpr float rootH = 20;
+    int slotAt (double beat) const;
+    int snapped (int pitch, bool any) const;
+    void litRows (juce::Graphics&, const Lane&, float strength);
+    void keyboard (juce::Graphics&, const Lane&);
+    void blockDown (const juce::MouseEvent&, bool bass);
+    int bassHit (juce::Point<float>) const;
+    bool byHand (int slot, bool bass) const;
+    void takeHand (const Note& grabbedNote);                 // from here on this chord is timed by hand
+    void pushHand();
+    juce::Rectangle<float> blockBounds (int i, bool bass) const;
+    void drawBed (juce::Graphics&);
+    void drawNotes (juce::Graphics&);
+    void drawBlock (juce::Graphics&, juce::Rectangle<float>, int pitch, juce::Colour, bool name);
+    void drawChords (juce::Graphics&, const std::vector<Note>&, float roll, bool names);
+    void drawBass (juce::Graphics&, const std::vector<Note>&, float roll);
+    void drawMelody (juce::Graphics&, const std::vector<Note>&, float roll);
+    void drawNote (juce::Graphics&, const Note&, juce::Rectangle<float>, float glow, bool hot);
+    float columnRoll (double start, float t) const;
+    void push();
+    void eraseAt (juce::Point<float>);
+
+    MelodyRipperProcessor& proc;
+    View view;
+    std::vector<Note> notes, oldNotes, chords, oldChords, low, oldLow;
+    int mLow = 60, mHigh = 78, cLow = 48, cHigh = 72, bLow = 28, bHigh = 44;
+    std::vector<int> gaps;                         // semitones to the nearest note sounding with each chord note
+    std::array<float, 3> share { 0, 1, 0 };
+    float rollM = 1, rollC = 1;
+    bool playing = false, dirty = true, bedDirty = true, started = false;
+    double beat = 0;
+    juce::uint64 bedKey = 0;
+    juce::Image bed, still;                                   // rows and keys; the same with the notes on
+
+    enum class Mode { None, Move, Stretch, Erase, Chord, HandMove, HandStretch } mode = Mode::None;
+    int grabbed = -1, hotNote = -1, lastPitch = -1;
+    double grabBeat = 0, startBeat = 0, lastLength = 0.5;
+    juce::uint32 lastWheel = 0;
+    int hotLow = -1; bool hotEnd = false;
+    bool handBass = false, atEnd = false;                    // which lane is being edited, and whether by the end of a note
+    std::vector<Note> hand; int handAt = -1;
+    Note pressed; juce::Point<float> pressAt; double blockLength = 1.0;
+    int hotChord = -1, slot = -1, voice = -1, lift = 0;      // the chord note being moved
+    bool undoSaved = false;
+    std::vector<int> voicing;
+    juce::Rectangle<float> ghost; int ghostPitch = 0;        // where a click would add a note
+};
