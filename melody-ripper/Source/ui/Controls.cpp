@@ -669,6 +669,6 @@ void WelcomeTip::paint (juce::Graphics& g)
     auto t = r.reduced (22.0f, 14.0f);
     g.setColour (finish().pale); g.setFont (display (22)); g.drawText ("Start here", t.removeFromTop (30.0f), juce::Justification::centredLeft);
     g.setFont (bold (15.5f)); g.setColour (finish().pale.withAlpha (0.92f));
-    g.drawFittedText ("1. Pick a genre and press Spin.\n2. Press play to hear it.\n3. Drag Rip all into your synth's piano roll in FL.\nThe ? button has the full guide.", t.removeFromTop (92.0f).toNearestInt(), juce::Justification::topLeft, 5);
+    g.drawFittedText ("1. Pick a genre and press Spin.\n2. Press play to hear it.\n3. Drag Rip all (the MIDI) into your synth's piano roll in FL.\nThe ? button has the full guide.", t.removeFromTop (92.0f).toNearestInt(), juce::Justification::topLeft, 5);
     g.setFont (bold (12.5f)); g.setColour (finish().pale.withAlpha (0.55f)); g.drawText ("Click to close. This only shows once.", t, juce::Justification::bottomRight);
 }

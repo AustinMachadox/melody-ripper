@@ -101,7 +101,7 @@ public:
     void clearSavedMelodies();
     int numSavedMelodies() const { return favs.size(); }
     juce::String savedMelodyName (int i) const;
-    juce::StringArray favs;
+    juce::StringArray favs, favMeta;                 // the saved melodies, and the genre and key each was made in
     void varyMelody();                              // change a few notes of the melody and keep the tune
     void respinBars (int firstBar, int lastBar);   // new notes for just these bars of the melody; the rest stays
     void setMelody (const std::vector<Note>&);      // hand edit: turns Keep on

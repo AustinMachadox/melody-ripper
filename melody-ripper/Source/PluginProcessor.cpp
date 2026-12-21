@@ -850,7 +850,14 @@ void MelodyRipperProcessor::toggleSavedMelody()
     const juce::ScopedLock sl (modelLock);
     if (clip.numMelody == 0) return;
     const auto t = melodyText (clip);
-    if (favs.contains (t)) favs.removeString (t); else { favs.add (t); while (favs.size() > 40) favs.remove (0); }
+    while (favMeta.size() < favs.size()) favMeta.add ({});
+    if (const int at = favs.indexOf (t); at >= 0) { favs.remove (at); favMeta.remove (at); }
+    else
+    {
+        View v; getView (v);                                        // remember the genre and key it was made in, so the list can say so
+        favs.add (t); favMeta.add (juce::String (param ("genre")) + "," + juce::String (param ("key")) + "," + (v.minorKey ? "1" : "0"));
+        while (favs.size() > 40) { favs.remove (0); favMeta.remove (0); }
+    }
 }
 void MelodyRipperProcessor::loadSavedMelody (int i)
 {
@@ -867,13 +874,16 @@ void MelodyRipperProcessor::loadSavedMelody (int i)
     model.keep = true;
     publish();
 }
-void MelodyRipperProcessor::clearSavedMelodies() { const juce::ScopedLock sl (modelLock); favs.clear(); }
+void MelodyRipperProcessor::clearSavedMelodies() { const juce::ScopedLock sl (modelLock); favs.clear(); favMeta.clear(); }
 juce::String MelodyRipperProcessor::savedMelodyName (int i) const
 {
     const juce::ScopedLock sl (modelLock);
     if (i < 0 || i >= favs.size()) return {};
     const int notes = favs[i].retainCharacters (";").length();
-    return "Saved melody " + juce::String (i + 1) + "  (" + juce::String (notes) + " notes)";
+    const auto f = juce::StringArray::fromTokens (i < favMeta.size() ? favMeta[i] : juce::String(), ",", "");
+    if (f.size() < 3) return "Saved melody " + juce::String (i + 1) + " - " + juce::String (notes) + " notes";
+    const int g = juce::jlimit (0, (int) genres().size() - 1, f[0].getIntValue());
+    return juce::String (genres()[(size_t) g].name) + " - " + theory::keyName (juce::jlimit (0, 11, f[1].getIntValue()), f[2].getIntValue() != 0) + (f[2].getIntValue() != 0 ? " minor" : " major") + " - " + juce::String (notes) + " notes";
 }
 
 void MelodyRipperProcessor::varyMelody()
@@ -1429,6 +1439,7 @@ void MelodyRipperProcessor::getStateInformation (juce::MemoryBlock& dest)
     c->setAttribute ("format", 6);
     c->setAttribute ("melody", mel);
     c->setAttribute ("favs", favs.joinIntoString ("|"));
+    c->setAttribute ("favmeta", favMeta.joinIntoString ("|"));
     c->setAttribute ("slots", sl);
     c->setAttribute ("name", m.model.name);
     c->setAttribute ("note", m.model.note);
@@ -1502,6 +1513,7 @@ void MelodyRipperProcessor::setStateInformation (const void* data, int size)
             model.slots.push_back (s);
         }
         favs = juce::StringArray::fromTokens (c->getStringAttribute ("favs"), "|", ""); favs.removeEmptyStrings();
+        favMeta = juce::StringArray::fromTokens (c->getStringAttribute ("favmeta"), "|", ""); while (favMeta.size() < favs.size()) favMeta.add ({}); while (favMeta.size() > favs.size()) favMeta.remove (favMeta.size() - 1);
         clip.numMelody = 0;
         for (const auto& row : juce::StringArray::fromTokens (c->getStringAttribute ("melody"), ";", ""))
         {

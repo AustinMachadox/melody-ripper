@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2
+- Saved melodies remember the genre and key they were made in (e.g. "Plugg - C minor - 12 notes").
+- The Rip button now says "Drag out as MIDI"; help text and the Start here tip say MIDI too.
+
 ## 1.6.1
 
 - An expand button (corner brackets) beside each lane name makes that lane big and hides the others. They keep playing. Press again to shrink back.

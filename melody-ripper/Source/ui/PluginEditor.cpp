@@ -202,8 +202,8 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     spin.onClick = [this] { ed.spinChords = proc.spinsChords(); ed.spinMelody = proc.hearsMelody() && ! (ed.view.keepMelody && proc.spinsChords()); proc.spin(); if (! proc.hostPlaying.load()) proc.previewOn = true; };
 
     const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MelodyRipper");
-    ticket.label = "Rip it"; ticket.view = &ed.view;
-    ticket.help = "Drag into your playlist or piano roll. You get whatever is switched on. Click to save a .mid on your desktop";
+    ticket.label = "Rip it"; ticket.sub = "Drag out as MIDI"; ticket.view = &ed.view;
+    ticket.help = "Drag the MIDI notes into your playlist or piano roll. You get whatever is switched on. Click to save a .mid on your desktop";
     ticket.makeFile = [this, temp] { return proc.writeMidiFile (proc.parts(), temp); };
     ticket.onSave = [this]
     {
