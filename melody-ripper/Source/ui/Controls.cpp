@@ -405,7 +405,7 @@ juce::String Mixer::hint() const
     static const char* n[] = { "chords", "melody", "bass" };
     if (hot == 3) return "Hear everything";
     if (hot >= 10) return juce::String ("Click to add the ") + n[hot - 10] + " to the mix, right-click to take it out. Hold and drag, or scroll, to set how loud it is";
-    if (hot >= 0) return juce::String ("Hear only the ") + n[hot];
+    if (hot >= 0) return juce::String ("Click to add the ") + n[hot] + " to the mix, right-click to take it out";
     return "What you hear, spin and rip";
 }
 void Mixer::mouseUp (const juce::MouseEvent& e)
@@ -414,7 +414,7 @@ void Mixer::mouseUp (const juce::MouseEvent& e)
     if (fade >= 0) { param (fade)->endChangeGesture(); fade = -1; if (onFade) onFade(); repaint(); return; }
     const int i = at (e.position), now = proc.parts();
     if (i < 0 || i != was || ! onPick) return;
-    const int next = i == 3 ? (int) MelodyRipperProcessor::All : i >= 10 ? now | (1 << (i - 10)) : 1 << i;
+    const int next = i == 3 ? (int) MelodyRipperProcessor::All : now | (1 << (i % 10));      // a click on a name or its speaker adds that part
     if (next != 0 && next != now) onPick (next);             // something always stays on
     repaint();
 }
@@ -428,14 +428,14 @@ void Mixer::setLevel (int part, float v)
 void Mixer::mouseDown (const juce::MouseEvent& e)
 {
     pressed = at (e.position); held = 0; downY = e.position.y;
-    if (pressed < 10) return;
-    if (e.mods.isPopupMenu())          // right-click takes the part out of the mix and greys it
+    if (pressed < 0 || pressed == 3) return;
+    if (e.mods.isPopupMenu())          // right-click takes the part out of the mix and greys it, on the name or the speaker
     {
-        const int now = proc.parts(), next = now & ~(1 << (pressed - 10));
+        const int now = proc.parts(), next = now & ~(1 << (pressed % 10));
         if (next != 0 && next != now && onPick) onPick (next);
         pressed = -1; repaint(); return;
     }
-    from = (float) proc.level (pressed - 10);
+    if (pressed >= 10) from = (float) proc.level (pressed - 10);
 }
 void Mixer::mouseDrag (const juce::MouseEvent& e)
 {

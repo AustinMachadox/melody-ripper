@@ -9,7 +9,7 @@
 class PreviewSynth
 {
 public:
-    enum Sound { Off, Electric, Pluck, Bells, Pad, Grand, Warm, Lead, Bass, Finger, Upright, Sub, Guitar, SteelGtr, ElecGtr, numSounds };
+    enum Sound { Off, Electric, Pluck, Bells, Pad, Grand, Warm, Lead, Bass, Finger, Upright, Sub, Guitar, SteelGtr, ElecGtr, SuperSaw, DeepPad, Organ, Strings, Chiptune, SawPluck, numSounds };
     static bool isBass (int s) { return s >= Bass && s <= Sub; }
     struct Shape { float tone = 0.8f, bloom = 0.0f, space = 0.25f, drive = 0.0f, treble = 0.0f; };
 
@@ -23,7 +23,7 @@ public:
     void prepare (double rate, int block = 4096)
     {
         sr = rate; cap = juce::jmax (4096, block);
-        for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd, &scrL, &scrR, &rvL, &rvR, &outL, &outR }) v->assign ((size_t) cap, 0.0f);
+        for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd, &scrL, &scrR, &rvL, &rvR, &outL, &outR, &xvL, &xvR }) v->assign ((size_t) cap, 0.0f);
         const size_t dl = (size_t) (rate * 0.8) + 8;
         for (auto& d : dly) for (auto& c : d) c.assign (dl, 0.0f);
         for (auto& h : hp) for (auto& c : h) c = {};
@@ -39,9 +39,9 @@ public:
     {
         shape = sh;
         const int n = out.getNumSamples();
-        if (n > cap) { cap = n; for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd, &scrL, &scrR, &rvL, &rvR, &outL, &outR }) v->assign ((size_t) cap, 0.0f); }
+        if (n > cap) { cap = n; for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd, &scrL, &scrR, &rvL, &rvR, &outL, &outR, &xvL, &xvR }) v->assign ((size_t) cap, 0.0f); }
         split = true;
-        for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd }) std::fill (v->begin(), v->begin() + n, 0.0f);
+        for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd, &xvL, &xvR }) std::fill (v->begin(), v->begin() + n, 0.0f);
         int pos = 0;
         for (const auto m : midi)
         {
@@ -66,6 +66,7 @@ private:
         int note = 0, kind = 1, ch = 0;
         float vel = 0, env = 0, t = 0, pan = 0;
         double p1 = 0, p2 = 0, p3 = 0, inc = 0, goal = 0;
+        double pe[4] {};                               // the extra oscillators of the thick sounds
         bool choke = false;
         float ic1 = 0, ic2 = 0;                        // filter memory
         const PianoNote* rec = nullptr; double at = 0, speed = 1;
@@ -82,7 +83,7 @@ private:
     juce::Reverb room;
     float low[2] {}, lowB[2] {}, lowTone = 0;
     float lowHi = 0; std::vector<float> lowEnd; bool split = false;
-    std::vector<float> busC[2], busM[2], scrL, scrR, rvL, rvR, outL, outR;
+    std::vector<float> busC[2], busM[2], scrL, scrR, rvL, rvR, outL, outR, xvL, xvR;     // xv: the extra room some sounds bring with them
     struct Svf { float a = 0, b = 0; };
     Svf hp[3][2], lpf[3][2];
     std::vector<float> dly[3][2]; int dpos[3] { 0, 0, 0 }; float amPhase[3] { 0, 0, 0 };
@@ -103,7 +104,7 @@ private:
     {
         constexpr float tau = juce::MathConstants<float>::twoPi;
         const float dt = (float) (1.0 / sr);
-        std::fill (rvL.begin(), rvL.begin() + n, 0.0f); std::fill (rvR.begin(), rvR.begin() + n, 0.0f);
+        std::copy (xvL.begin(), xvL.begin() + n, rvL.begin()); std::copy (xvR.begin(), xvR.begin() + n, rvR.begin());
         std::fill (outL.begin(), outL.begin() + n, 0.0f); std::fill (outR.begin(), outR.begin() + n, 0.0f);
         const float send0 = 0.9f * shape.space;
         for (int k = 0; k < 3; ++k)
@@ -234,8 +235,10 @@ private:
         const float release = v.choke ? 0.012f : guitar ? 0.14f + shape.bloom * 0.6f : bass ? 0.07f + shape.bloom * 0.3f : v.note > 88 ? 0.8f : 0.22f + shape.bloom * 0.8f;
         const float relMul = std::exp (-dt / release);
         const float gain = (guitar ? (v.kind == ElecGtr ? 0.65f : 0.6f) : bass ? (v.kind == Finger ? 1.15f : 1.6f) : 1.35f) * (guitar ? 0.45f + 0.55f * v.vel : 0.30f + 0.70f * v.vel);
-        const float cut = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * (guitar ? 2600.0f + 9000.0f * v.vel : bass ? 700.0f + 3600.0f * v.vel : 1800.0f + 15000.0f * v.vel) * dt);   // softer touch, softer tone
-        const float rise = shape.bloom * shape.bloom * 0.9f, ease = easing(), want = levels[part (v)];
+        const float cut = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * (v.kind == SteelGtr ? 1500.0f + 4200.0f * v.vel : v.kind == ElecGtr ? 1900.0f + 5500.0f * v.vel : guitar ? 2600.0f + 9000.0f * v.vel : v.kind == Upright ? 450.0f + 2000.0f * v.vel : bass ? 700.0f + 3600.0f * v.vel : 1800.0f + 15000.0f * v.vel) * dt);
+        const float warm = v.kind == SteelGtr ? 0.75f : v.kind == ElecGtr ? 0.40f : 0.0f;                  // the low body of the string, brought up
+        const float warmCut = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 380.0f * dt);   // softer touch, softer tone
+        const float rise = juce::jmax (shape.bloom * shape.bloom * 0.9f, v.kind == Upright ? 0.016f : 0.0f), ease = easing(), want = levels[part (v)];
         float lev = levelNow[part (v)];
         for (int i = 0; i < num; ++i)
         {
@@ -253,7 +256,8 @@ private:
                 const float a = s[c], b = s[2 * step + c], d = s[2 * (step + 1) + c], h = s[2 * (step + 2) + c];
                 const float y = b + 0.5f * f * (d - a + f * (2 * a - 5 * b + 4 * d - h + f * (3 * (b - d) + h - a)));     // Hermite
                 v.lp[c] += cut * (y * e - v.lp[c]);
-                out[c] = v.lp[c];
+                if (warm > 0.0f) { v.bodyLow[c] += warmCut * (v.lp[c] - v.bodyLow[c]); out[c] = (v.lp[c] * (1.0f - 0.25f * warm) + warm * v.bodyLow[c]) * (v.kind == SteelGtr ? 0.58f : 0.85f); }
+                else out[c] = v.lp[c];
             }
             lev += (want - lev) * ease;
             L[i] += out[0] * lev; if (R) R[i] += out[1] * lev;
@@ -293,11 +297,91 @@ private:
                 v.bodyBand[k] += f * high;
                 body += v.bodyBand[k] * (k == 0 ? 0.55f : 0.40f);
             }
-            const float s = (y * 0.85f + body) * v.env * gain;
+            v.ic1 += 0.20f * (y - v.ic1);                                   // the nylon is soft: take the sizzle off the string
+            v.ic2 += 0.35f * (v.ic1 - v.ic2);
+            const float s = (v.ic2 * 0.8f + body * 1.45f) * v.env * gain * 1.1f;
             lev += (want - lev) * ease;
             L[i] += s * lev * gl; if (R) R[i] += s * lev * gr;
         }
         if ((! v.held && v.env < 0.0004f) || v.t > 9.0f) v.on = false;
+    }
+
+    // The thick sounds: a super saw for EDM, a deep pad, an organ and a string section
+    void renderThick (Voice& v, float* VL, float* VR, int num)
+    {
+        constexpr float tau = juce::MathConstants<float>::twoPi;
+        const float dt = (float) (1.0 / sr);
+        float attack = 0.01f, decay = 8.0f, release = 0.2f, gain = 0.1f, base = 3.0f, add = 2000.0f, sweepT = 0.4f;
+        switch (v.kind)
+        {
+            case SuperSaw: attack = 0.008f; decay = 7.0f; release = 0.22f; gain = 0.17f; base = 2.5f; add = 2400.0f; sweepT = 0.5f; break;
+            case DeepPad:  attack = 0.40f;  decay = 14.0f; release = 1.0f;  gain = 0.16f;  base = 2.0f; add = 350.0f;  sweepT = 1.2f; break;
+            case Organ:    attack = 0.012f; decay = 60.0f; release = 0.09f; gain = 0.13f;  break;
+            case Chiptune: attack = 0.003f; decay = 1.4f; release = 0.07f; gain = 0.11f; break;
+            case SawPluck: attack = 0.002f; decay = 0.9f; release = 0.12f; gain = 0.12f; base = 2.0f; add = 5200.0f; sweepT = 0.16f; break;
+            case Strings:  attack = 0.26f;  decay = 12.0f; release = 0.55f; gain = 0.135f;  base = 4.0f; add = 1500.0f; sweepT = 0.9f; break;
+            default: break;
+        }
+        if (v.choke) release = 0.012f;
+        attack += shape.bloom * shape.bloom * 0.9f; release += shape.bloom * 0.8f;
+        const float relMul = std::exp (-dt / release), decMul = std::exp (-dt / decay);
+        const float vg = gain * (0.3f + 0.7f * v.vel) * (v.note < 48 ? 0.9f : 1.0f);
+        const float gl = vg * (1.0f - v.pan * 0.5f), gr = vg * (1.0f + v.pan * 0.5f);
+        const float ease = easing(), want = levels[part (v)];
+        float lev = levelNow[part (v)];
+        static constexpr double det[7] = { 1.0, 1.0050, 0.9950, 1.0105, 0.9895, 1.0180, 0.9820 };
+        float a1 = 0, a2 = 0, a3 = 0;
+        for (int i = 0; i < num; ++i)
+        {
+            v.t += dt;
+            if (v.held && v.t < attack) v.env = v.t / attack; else v.env *= v.held ? decMul : relMul;
+            const double f0 = v.inc;
+            float s = 0.0f;
+            if (v.kind == Organ)
+            {
+                static constexpr float h[6] = { 1.0f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f }, amp[6] = { 0.9f, 0.7f, 0.5f, 0.35f, 0.2f, 0.12f };
+                for (int k = 0; k < 6; ++k) if (f0 * h[k] < 0.45) s += amp[k] * std::sin ((float) (v.p1 * h[k] - std::floor (v.p1 * h[k])) * tau);
+                s *= 0.45f;
+                const float lfo = 1.0f + 0.04f * std::sin (v.t * 6.3f * tau * 0.5f);          // a touch of speaker swirl
+                s *= lfo;
+            }
+            else if (v.kind == Chiptune)
+            {
+                const double vibr = 1.0 + 0.004 * std::sin (v.t * 5.5 * 6.2831853) * juce::jmin (1.0f, juce::jmax (0.0f, (v.t - 0.15f) / 0.3f));
+                double q = v.p1 + 0.75; if (q >= 1.0) q -= 1.0;
+                s = 0.9f * (saw (v.p1, f0 * vibr) - saw (q, f0 * vibr));                 // a thin square pulse, like an old game console
+                turn (v.p1, f0 * vibr);
+            }
+            else
+            {
+                if ((i & 15) == 0)
+                {
+                    const float sweep = std::exp (-v.t / sweepT);
+                    const float hz = (float) (f0 * sr) * base + add * (0.35f + 0.65f * sweep) * (0.5f + 0.5f * v.vel);
+                    const float g = std::tan (juce::MathConstants<float>::pi * juce::jmin (0.45f, hz * dt));
+                    a1 = 1.0f / (1.0f + g * (g + 1.1f)); a2 = g * a1; a3 = g * a2;
+                }
+                double* ph[7] = { &v.p1, &v.p2, &v.p3, &v.pe[0], &v.pe[1], &v.pe[2], &v.pe[3] };
+                const int voicesN = v.kind == SuperSaw ? 7 : v.kind == Strings ? 5 : 2;      // the saw pluck uses two
+                const double vib = v.kind == Strings ? 1.0 + 0.0035 * std::sin (v.t * 5.2 * 6.2831853) * juce::jmin (1.0f, v.t / 0.6f) : 1.0;
+                for (int k = 0; k < voicesN; ++k)
+                {
+                    const double r = v.kind == DeepPad ? (k == 0 ? 1.0 : 1.006) : v.kind == SawPluck ? (k == 0 ? 1.0 : 1.007) : det[k] * vib;
+                    s += saw (*ph[k], f0 * r);
+                    turn (*ph[k], f0 * r);
+                }
+                s /= (float) voicesN * 0.6f;
+                if (v.kind == DeepPad) s += 0.8f * std::sin ((float) (v.pe[0]) * tau);
+                if (v.kind == DeepPad) turn (v.pe[0], f0);
+                const float v3 = s - v.ic2, v1 = a1 * v.ic1 + a2 * v3, v2 = v.ic2 + a2 * v.ic1 + a3 * v3;
+                v.ic1 = 2 * v1 - v.ic1; v.ic2 = 2 * v2 - v.ic2;
+                s = v2;
+            }
+            if (v.kind == Organ) turn (v.p1, f0);
+            lev += (want - lev) * ease;
+            VL[i] += s * v.env * gl * lev; if (VR) VR[i] += s * v.env * gr * lev;
+        }
+        if (v.env < 0.0004f && v.t > attack) v.on = false;
     }
 
     void renderOne (Voice& v, float* VL, float* VR, int num)
@@ -305,6 +389,7 @@ private:
         constexpr float tau = juce::MathConstants<float>::twoPi;
         const float dt = (float) (1.0 / sr);
         if (v.rec != nullptr) { renderPiano (v, VL, VR, num); return; }
+        if (v.kind >= SuperSaw) { renderThick (v, VL, VR, num); return; }
             if (v.kind == Guitar) { renderGuitar (v, VL, VR, num); return; }
 
             float attack = 0.003f, decay = 1.1f, release = 0.13f;
@@ -407,6 +492,7 @@ private:
             // the part's own attack, decay and release sit on top of the sound's natural shape
             const auto& f = fx[pk];
             const float atk = f.attack * f.attack * 1.2f, decT = 0.04f + 5.0f * f.decay * f.decay, relT = 0.03f + 4.0f * f.release * f.release;
+            const float roomSend = v.kind == Guitar ? 0.55f : v.kind == SteelGtr ? 0.42f : v.kind == ElecGtr ? 0.26f : v.kind == Strings ? 0.35f : v.kind == DeepPad ? 0.25f : 0.0f;
             const bool shaped = atk > 0.002f || f.sustain < 0.995f || f.release < 0.99f;
             float* dl = mono ? lowEnd.data() + from : (pk == 0 ? busC[0].data() : busM[0].data()) + from;
             float* dr = mono ? nullptr : (pk == 0 ? busC[1].data() : busM[1].data()) + from;
@@ -420,6 +506,7 @@ private:
                     else { if (f.release < 0.99f) v.xr *= std::exp (-dt / relT); g = v.xlast * v.xr; }
                 }
                 dl[i] += tl[i] * g; if (dr) dr[i] += tr[i] * g;
+                if (roomSend > 0.0f && ! mono) { xvL[(size_t) (from + i)] += tl[i] * g * roomSend; xvR[(size_t) (from + i)] += tr[i] * g * roomSend; }
             }
         }
 

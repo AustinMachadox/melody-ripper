@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.3
+
+- Steel, electric and nylon guitars are warmer and rounder, with a little room around them.
+- The upright bass has a softer attack.
+- Six new sounds at the end of the sound lists: Super saw and Saw pluck (EDM, House, Synthwave), Deep pad, Organ (Gospel, Blues, Rock), Strings (Cinematic, Neo-soul) and Chiptune (Plugg, the old game-console sound).
+- Clicking a part's name at the bottom now adds it to the mix and right-click takes it out, the same as its speaker.
+
 ## 1.5.2
 
 - A light note beside the genre box shows a good tempo range for that genre.

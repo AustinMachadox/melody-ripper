@@ -33,7 +33,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     auto number = [&] (const char* id, const char* name, int lo, int hi, int def)
     { l.add (std::make_unique<AudioParameterInt> (ParameterID { id, 1 }, name, lo, hi, def)); };
 
-    const StringArray soundNames { "Off", "Electric piano", "Pluck", "Bells", "Pad", "Grand piano", "Warm synth", "Lead synth", "Synth bass", "Finger bass", "Upright bass", "808", "Nylon guitar (modelled)", "Steel guitar (recorded)", "Electric guitar (recorded)" };
+    const StringArray soundNames { "Off", "Electric piano", "Pluck", "Bells", "Pad", "Grand piano", "Warm synth", "Lead synth", "Synth bass", "Finger bass", "Upright bass", "808", "Nylon guitar (modelled)", "Steel guitar (recorded)", "Electric guitar (recorded)", "Super saw", "Deep pad", "Organ", "Strings", "Chiptune", "Saw pluck" };
     StringArray genreNames, scaleNames, keys;
     for (const auto& g : genres()) genreNames.add (g.name);
     for (const auto& s : scales()) scaleNames.add (s.name);

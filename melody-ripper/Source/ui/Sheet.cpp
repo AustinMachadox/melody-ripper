@@ -198,7 +198,7 @@ void Sheet::paint (juce::Graphics& g)
         helpText (g, { 28, 72, w, 400 }, "Start here", {
             "Pick a genre at the top. The key and scale can stay as they are.",
             "Press the big Spin button. Each spin gives new chords, a new melody and a new bass line. Keep spinning until something grabs you.",
-            "Press play to hear it. Click a part's name to hear it alone. Click its speaker to add it to the mix, right-click to take it out.",
+            "Press play to hear it. Click a part to add it to the mix, right-click to take it out (greyed means out).",
             "Not quite right? Click the dice in one lane to spin only that part, or use the dropdowns under the rolls to change its mood and feel.",
             "Drag Rip all into your song for the MIDI, or Audio for a WAV of how it sounds." }, true);
         helpText (g, { 50 + w, 72, w, 400 }, "Play it through your synth in FL", {
