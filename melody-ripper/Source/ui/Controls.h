@@ -174,7 +174,8 @@ private:
 // The way out: a plate you pull off the panel and drop into the DAW, or click to save.
 struct Ticket : Control
 {
-    juce::String label;
+    juce::String label, sub { "Drag into your song" };
+    float labelSize = 27.0f, subSize = 14.5f;
     std::function<juce::File()> makeFile;
     std::function<void()> onSave, onMenu;
     const View* view = nullptr;

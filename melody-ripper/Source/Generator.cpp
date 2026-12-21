@@ -141,15 +141,15 @@ const Style& styleFor (const char* genre)
         { "Hip hop",        0.70f, 10, true,  0.35f, 0.03f, true,  false, false },
         { "Trap",           0.60f,  9, true,  0.35f, 0.00f, true,  false, false },
         { "R&B",            0.70f, 14, false, 0.35f, 0.04f, false, false, true  },
-        { "Reggaeton",      0.80f, 11, true,  0.30f, 0.00f, true,  false, false },
+        { "Reggaeton",      0.64f,  9, true,  0.30f, 0.00f, true,  false, false },
         { "Lo-fi",          0.66f, 10, true,  0.30f, 0.05f, true,  false, false },
-        { "EDM",            0.66f, 14, true,  0.30f, 0.00f, false, false, false },
+        { "EDM",            0.66f, 12, true,  0.28f, 0.00f, false, false, false },
         { "Afrobeats",      0.78f, 12, true,  0.30f, 0.02f, true,  true,  false },
-        { "Drill",          0.64f, 10, true,  0.35f, 0.00f, true,  false, false },
-        { "Boom bap",       0.74f, 11, true,  0.30f, 0.04f, true,  false, false },
-        { "Plugg",          0.70f, 10, true,  0.35f, 0.00f, true,  false, false },
+        { "Drill",          0.58f,  8, true,  0.35f, 0.00f, true,  false, false },
+        { "Boom bap",       0.70f, 11, true,  0.30f, 0.04f, true,  false, false },
+        { "Plugg",          0.62f,  9, true,  0.35f, 0.00f, true,  false, false },
         { "Jersey club",    0.82f, 10, true,  0.30f, 0.00f, false, false, false },
-        { "House",          0.78f, 12, true,  0.30f, 0.00f, false, false, false },
+        { "House",          0.72f, 12, true,  0.30f, 0.00f, false, false, false },
         { "Synthwave",      0.80f, 12, true,  0.30f, 0.00f, false, false, false },
         { "Neo-soul",       0.64f, 14, false, 0.35f, 0.06f, false, false, true  },
         { "Gospel",         0.84f, 14, false, 0.30f, 0.02f, true,  true,  true  },
@@ -158,9 +158,29 @@ const Style& styleFor (const char* genre)
         { "Rock",           0.82f, 12, true,  0.30f, 0.00f, true,  false, false },
         { "Country",        0.88f, 14, false, 0.30f, 0.00f, true,  false, false },
         { "Latin pop",      0.80f, 13, true,  0.30f, 0.00f, false, false, false },
-        { "Dancehall",      0.78f, 11, true,  0.30f, 0.00f, true,  false, false },
+        { "Dancehall",      0.70f, 10, true,  0.30f, 0.00f, true,  false, false },
         { "Cinematic",      0.80f, 14, false, 0.40f, 0.00f, false, false, false } };
     static const Style open { "", 0.88f, 0, false, 0.30f, 0.0f, false, false, false };
+    for (const auto& t : table) if (std::strcmp (t.name, genre) == 0) return t;
+    return open;
+}
+}
+
+// The little extras each genre likes. flair: how often a run or flourish turns up when Runs is on Auto. kind: 0 quick scale runs, 1 bell trills and turns, 2 both.
+// arp: how often the tune hops to the next chord note instead of stepping, the way a pluck or an arpeggio does.
+namespace
+{
+struct Flavor { const char* name; float flair; int kind; float arp; };
+const Flavor& flavorFor (const char* genre)
+{
+    static const Flavor table[] = {
+        { "Pop", 0.14f, 0, 0.10f },      { "Hip hop", 0.12f, 2, 0.00f },   { "Trap", 0.12f, 1, 0.00f },     { "R&B", 0.50f, 0, 0.00f },
+        { "Reggaeton", 0.12f, 0, 0.10f }, { "Lo-fi", 0.20f, 0, 0.00f },     { "EDM", 0.16f, 0, 0.35f },      { "Afrobeats", 0.16f, 0, 0.08f },
+        { "Drill", 0.24f, 1, 0.00f },    { "Boom bap", 0.10f, 0, 0.00f },  { "Plugg", 0.18f, 1, 0.12f },    { "Jersey club", 0.12f, 1, 0.20f },
+        { "House", 0.14f, 0, 0.30f },    { "Synthwave", 0.14f, 0, 0.35f }, { "Neo-soul", 0.55f, 0, 0.00f }, { "Gospel", 0.50f, 0, 0.00f },
+        { "Jazz", 0.42f, 0, 0.20f },     { "Blues", 0.34f, 0, 0.00f },     { "Rock", 0.28f, 0, 0.00f },     { "Country", 0.30f, 0, 0.00f },
+        { "Latin pop", 0.20f, 0, 0.12f }, { "Dancehall", 0.14f, 0, 0.00f }, { "Cinematic", 0.16f, 0, 0.15f } };
+    static const Flavor open { "", 0.20f, 0, 0.0f };
     for (const auto& t : table) if (std::strcmp (t.name, genre) == 0) return t;
     return open;
 }
@@ -208,6 +228,7 @@ static void generateMelodyOnce (const GenSettings& given, Clip& clip)
     const auto& gs = genres();
     const Genre& g = gs[(size_t) juce::jlimit (0, (int) gs.size() - 1, s.genre)];
     Style style = styleFor (g.name);
+    const Flavor& flavor = flavorFor (g.name);
     const MoodShape& ms = moodShape (s.mood);
     style.sparse *= ms.sparse; style.momentum = juce::jlimit (0.0f, 0.9f, style.momentum + ms.keep);
     if (s.spicy)                                                  // one idea in four breaks the mould: busier, wider, leapier, and not always a loop
@@ -389,6 +410,11 @@ static void generateMelodyOnce (const GenSettings& given, Clip& clip)
                 idx = juce::jlimit (0, av.count - 1, ni);
                 if (memo == INT_MIN) memo = idx - before;
 
+                if (flavor.arp > 0.0f && (s.spicy || flavor.arp >= 0.3f) && ! leapt && dice (931, bar, hit.id) < flavor.arp * (s.spicy ? 1.4f : 1.0f))      // a pluck or an arpeggio hops from chord note to chord note
+                {
+                    const int k = av.nearestChord (juce::jlimit (0, av.count - 1, idx + dir), 3, dir);
+                    if (k >= 0 && k != before && ((theory::rotateMask (s.scaleMask, s.key) >> (av.note[(size_t) k] % 12)) & 1)) idx = k;
+                }
                 if (hit.strong || longNote)
                 {
                     const int k = av.nearestChord (idx, 2, dir);
@@ -443,22 +469,67 @@ static void generateMelodyOnce (const GenSettings& given, Clip& clip)
         }
     }
 
+    // how often a flourish turns up: the genre's habit, or the Runs setting. A wild-card spin gets more, a calm mood fewer, and strings and bass hardly any.
+    float flairP = 0.0f;
+    const bool legacy = s.flair == 0 && style.run && ! s.noFlair;       // R&B, Neo-soul and Gospel have always turned a quick run into the end of a phrase
+    if (legacy) flairP = 0.3f;
+    else if (s.flair == 0 && s.spicy && ! s.noFlair) flairP = flavor.flair * 0.8f;        // Off keeps the tune plain, except that a wild-card spin may still go off a little
+    if (! s.noFlair && s.flair != 0)
+    {
+        flairP = s.flair == 2 ? 0.35f : s.flair == 3 ? 0.7f : flavor.flair;
+        if (s.flair == 1) { flairP *= s.spicy ? 1.6f : 1.0f; if (s.mood == 8 || s.mood == 4) flairP *= 0.6f; if (s.mood == 7 || s.mood == 3 || s.mood == 11) flairP *= 1.3f; }
+        if (s.instrument == 6) flairP *= 0.3f;
+        flairP = juce::jlimit (0.0f, 0.9f, flairP);
+    }
+    int lastFlair = -9;
+    auto prevPitchAt = [&] (int i) { return i > 0 ? ons[(size_t) (i - 1)].pitch : ons[(size_t) i].pitch; };
+
     for (int i = 0; i < n; ++i)
     {
         const auto& o = ons[(size_t) i];
         const double gap = juce::jmax (0.06, (i + 1 < n ? ons[(size_t) (i + 1)].t : clipEnd) - o.t);
-        if (style.run && o.tail && gap >= 1.5 && (((int) (o.t / 4.0 + 0.01)) % 4 == 3 || i == n - 1) && dice (952, i, 0) < 0.5f && o.t >= 1.0 && clip.numMelody > 0 && clip.numMelody + 3 < maxMelody)
+        // ---- flair: a quick run or a little turn into this note, the way a pianist or guitarist goes off a little
+        if (flairP > 0.0f && i >= 1 && clip.numMelody > 0 && i - lastFlair >= 3 && o.t >= 1.0)
         {
-            // a quick run down into the last note of the phrase, the way a singer lets a word turn at the end of a line
-            const int sc = theory::rotateMask (s.scaleMask, s.key);
-            auto next = [&] (int p) { for (int q = p + 1; q <= p + 3; ++q) if ((sc >> (q % 12)) & 1) return q; return p; };
-            const int u1 = next (o.pitch), u2 = next (u1);
-            auto& prevN = clip.melody[(size_t) clip.numMelody - 1];
-            if (u1 != o.pitch && u2 != u1 && u2 <= high && prevN.start < o.t - 0.75)
+            const double prevT = ons[(size_t) (i - 1)].t, room = o.t - prevT;
+            const bool phraseTail = o.tail || ((int) (o.t / 4.0 + 0.01)) % 4 == 3 || i == n - 1;
+            const bool strings = s.instrument == 7 || s.instrument == 6;
+            const double step = strings ? 0.5 : 0.25;
+            if (room >= 1.0 && (! legacy || phraseTail) && dice (952, i, 0) < flairP * (phraseTail ? 1.7f : 0.8f))
             {
-                prevN.length = juce::jmin (prevN.length, o.t - 0.5 - prevN.start);
-                Note a; a.pitch = u2; a.start = o.t - 0.5;  a.length = 0.25; a.velocity = juce::jmax (20, o.vel - 14); clip.melody[(size_t) clip.numMelody++] = a;
-                Note b; b.pitch = u1; b.start = o.t - 0.25; b.length = 0.25; b.velocity = juce::jmax (20, o.vel - 8);  clip.melody[(size_t) clip.numMelody++] = b;
+                const int sc = theory::rotateMask (s.scaleMask, s.key);
+                auto inSc = [&] (int p) { return ((sc >> (p % 12 + 12) % 12) & 1) != 0; };
+                auto move = [&] (int p, int d) { for (int q = p + d, k = 0; k < 4; q += d, ++k) if (q >= low && q <= high && inSc (q)) return q; return p; };
+                bool trill = flavor.kind == 1 || (flavor.kind == 2 && dice (953, i, 0) < 0.4f) || s.instrument == 5;
+                if (s.instrument == 2 && dice (953, i, 1) < 0.5f) trill = true;       // a guitarist hammers on rather than runs
+                const int fromAbove = prevPitchAt (i) > o.pitch ? 1 : (prevPitchAt (i) < o.pitch ? -1 : (dice (954, i, 0) < 0.5f ? 1 : -1));
+                std::array<int, 5> pit {}; int cnt = 0;
+                if (trill && ! inSc (o.pitch)) trill = false;                     // a turn on a note that is not in the key would clash: run into it instead
+                if (trill)
+                {
+                    const int nb = move (o.pitch, dice (955, i, 0) < 0.7f ? 1 : -1);
+                    if (nb != o.pitch) { pit[0] = o.pitch; pit[1] = nb; cnt = 2; }
+                }
+                else
+                {
+                    const int len = legacy ? 2 : 2 + (int) (dice (956, i, 0) * (s.spicy ? 3.99f : 2.99f)) - (s.instrument == 2 ? 1 : 0);       // 2 to 4 notes, 1 or 2 on a guitar
+                    int p = o.pitch;
+                    for (int k = 0; k < len; ++k) { const int q = move (p, fromAbove); if (q == p) break; p = q; pit[(size_t) (len - 1 - k)] = p; ++cnt; }
+                    if (cnt < len) { for (int k = 0; k < cnt; ++k) pit[(size_t) k] = pit[(size_t) (len - cnt + k)]; }
+                }
+                const double span = cnt * step;
+                if (cnt >= 1 && o.t - span > prevT + 0.45 && clip.numMelody + cnt + 2 < maxMelody)
+                {
+                    for (int k = clip.numMelody - 1; k >= 0 && clip.melody[(size_t) k].start >= prevT - 0.12; --k)      // the note before gives way
+                        clip.melody[(size_t) k].length = juce::jmax (0.06, juce::jmin (clip.melody[(size_t) k].length, o.t - span - clip.melody[(size_t) k].start - 0.02));
+                    for (int k = 0; k < cnt; ++k)
+                    {
+                        Note a; a.pitch = pit[(size_t) k]; a.start = o.t - span + k * step; a.length = step * 0.9;
+                        a.velocity = juce::jlimit (20, 127, o.vel - 16 + k * 3 + (int) ((dice (957, i, k) - 0.5f) * 8.0f));
+                        clip.melody[(size_t) clip.numMelody++] = a;
+                    }
+                    lastFlair = i;
+                }
             }
         }
         Note nt;
@@ -558,7 +629,7 @@ void generateMelody (const GenSettings& given, Clip& clip)
     std::array<float, tries> score {};
     for (int k = 0; k < tries; ++k)
     {
-        GenSettings s = given; s.seed = given.seed + k * 7919; s.spicy = spicy;
+        GenSettings s = given; s.seed = given.seed + k * 7919; s.spicy = spicy; s.noFlair = true;
         generateMelodyOnce (s, clip);
         score[(size_t) k] = judgeMelody (clip, given, st) + 0.15f * (float) ((k * 37 + given.seed) % 5);        // a little luck, so the first is not always the winner
     }

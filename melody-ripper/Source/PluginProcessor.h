@@ -101,6 +101,7 @@ public:
     void auditionChord (int semi, int type);
 
     juce::File writeMidiFile (int parts, const juce::File& folder);
+    juce::File writeAudioFile (int parts, const juce::File& folder);      // one loop of the built-in sounds as a WAV that loops cleanly
 
     int  param (const char* id) const;
     void setParam (const char* id, float value);

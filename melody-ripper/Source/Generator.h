@@ -45,6 +45,8 @@ struct GenSettings
     int bassFeel = 0, chordSeed = 1, bassVariant = 0, bassOct = 0;                // feel 0 = whatever the genre calls for
     int mood = 0;                                   // the melody mood, which shapes the tune itself and not only how busy it is
     bool spicy = false;                             // one spin in four: a looser, more surprising idea
+    int flair = 0;                                  // little runs and flourishes: 0 off, 1 as the genre likes, 2 some, 3 lots
+    bool noFlair = false;                           // used while choosing the best of several tunes
 };
 
 struct Genre

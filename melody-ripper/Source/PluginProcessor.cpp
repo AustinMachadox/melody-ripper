@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "ui/PluginEditor.h"
 #include <cmath>
 
@@ -9,7 +10,7 @@ static int readInt (const std::atomic<float>* p) { return (int) std::lround (p->
 // Parameters that undo restores. Finish, sound and window size are left alone.
 static const char* const undoParams[] = { "genre", "source", "parts", "key", "scale", "custommask", "density", "leap", "gate", "swing",
                                           "repeat", "human", "lowoct", "range", "seed", "chords", "barsper", "progseed",
-                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed", "strum", "chuman", "bassdrive", "mood", "basstreble", "bassoct", "chordmood" };
+                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed", "strum", "chuman", "bassdrive", "mood", "basstreble", "bassoct", "chordmood", "flair" };
 
 const std::array<FxDef, numFx>& fxDefs()
 {
@@ -103,6 +104,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     }
     choice ("uimode", "Screen", { "Simple", "Detailed" }, 0);
     choice ("chordmood", "Chord mood", StringArray (moodNames().data(), (int) moodNames().size()), 0);
+    choice ("flair", "Runs and flourishes", { "Off", "Auto", "Some", "Lots" }, 0);
     return l;
 }
 
@@ -114,7 +116,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
     genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed"); strumP = get ("strum"); chumanP = get ("chuman"); driveP = get ("bassdrive"); for (int k = 0; k < 3; ++k) for (int i = 0; i < numFx; ++i) fxP[(size_t) k][(size_t) i] = get ((juce::String ("fx") + "cmb"[k] + fxDefs()[(size_t) i].id).toRawUTF8()); moodP = get ("mood"); trebleP = get ("basstreble"); bassOctP = get ("bassoct");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
-    for (auto* id : { "theme", "chords", "barsper", "richness", "uimode", "chordmood" }) get (id);
+    for (auto* id : { "theme", "chords", "barsper", "richness", "uimode", "chordmood", "flair" }) get (id);
 
     library(); flow (0, 0, 0, 0, false);       // build the tables now, not on the audio thread
     const juce::ScopedLock sl (modelLock);
@@ -176,7 +178,7 @@ GenSettings MelodyRipperProcessor::settings() const
     s.bassVariant = readInt (bassSeedP);
     s.strum = readInt (strumP); s.chordHuman = readInt (chumanP);
     s.bassOct = readInt (bassOctP) - 1;
-    applyMood (s, readInt (moodP)); s.mood = readInt (moodP);
+    applyMood (s, readInt (moodP)); s.mood = readInt (moodP); s.flair = param ("flair");
     {   // the chords have a mood of their own: it loosens or tightens how the hand plays them
         static const int cm[][2] = { { 0, 0 }, { 8, 4 }, { 25, 20 }, { 18, 6 }, { 30, 14 }, { 12, 6 }, { 10, 6 }, { 14, 10 }, { 22, 8 }, { 4, 2 }, { 18, 14 }, { 12, 4 } };
         const int m = juce::jlimit (0, 11, param ("chordmood"));
@@ -203,7 +205,7 @@ std::array<int, 24> MelodyRipperProcessor::partSig() const
     s[19] = readInt (bassSeedP);
     s[20] = readInt (strumP);
     s[21] = readInt (chumanP) * 16 + param ("chordmood");
-    s[22] = readInt (moodP);
+    s[22] = readInt (moodP) * 8 + param ("flair");
     s[23] = readInt (bassOctP);
     return s;
 }
@@ -934,6 +936,87 @@ juce::File MelodyRipperProcessor::writeMidiFile (int which, const juce::File& fo
     juce::FileOutputStream os (file);
     if (! os.openedOk() || ! mf.writeTo (os)) return {};
     os.flush();
+    return file;
+}
+
+// A WAV of one loop, played by the built-in sounds exactly as they are set now, so it can be dropped straight into a song.
+// The ring-out of the last notes is folded back onto the start, so the loop repeats without a gap or a click.
+juce::File MelodyRipperProcessor::writeAudioFile (int which, const juce::File& folder)
+{
+    auto v = std::make_unique<View>();
+    getView (*v);
+    const auto& c = v->clip;
+    const double sr = getSampleRate() > 0 ? getSampleRate() : 44100.0;
+    const double spb = sr * 60.0 / juce::jlimit (30.0, 300.0, hostBpm.load());
+    const int loopN = juce::jmax (1, (int) std::lround (c.beats * spb)), tail = (int) (sr * 3.0), total = loopN + tail;
+
+    struct Ev { int at; juce::MidiMessage m; };
+    std::vector<Ev> evs;
+    auto add = [&] (const Note* notes, int n, int ch)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            if (notes[i].start >= c.beats) continue;
+            const int vel = juce::jlimit (1, 127, juce::roundToInt ((float) notes[i].velocity * velScale (ch - 1)));
+            const int on = (int) std::lround (notes[i].start * spb), off = (int) std::lround (juce::jmin (c.beats, notes[i].start + notes[i].length) * spb);
+            evs.push_back ({ on, juce::MidiMessage::noteOn (ch, notes[i].pitch, (juce::uint8) vel) });
+            evs.push_back ({ juce::jmax (on + 1, off), juce::MidiMessage::noteOff (ch, notes[i].pitch) });
+        }
+    };
+    if (which & Chords) add (c.chords.data(), c.numChords, 1);
+    if (which & Melody) add (c.melody.data(), c.numMelody, 2);
+    if (which & Bass)   add (c.bass.data(), c.numBass, 3);
+    if (evs.empty() || ! folder.createDirectory()) return {};
+    std::stable_sort (evs.begin(), evs.end(), [] (const Ev& a, const Ev& b) { return a.at != b.at ? a.at < b.at : (a.m.isNoteOff() && ! b.m.isNoteOff()); });
+
+    auto s = std::make_unique<PreviewSynth>();
+    s->prepare (sr, 512);
+    s->piano.store (piano.get(), std::memory_order_release);
+    const int picked = readInt (soundP), chordSound = PreviewSynth::isBass (picked) ? (int) PreviewSynth::Grand : picked, own = readInt (melSoundP);
+    static constexpr int basses[] = { PreviewSynth::Finger, PreviewSynth::Finger, PreviewSynth::Finger, PreviewSynth::Upright, PreviewSynth::Bass, PreviewSynth::Sub };
+    const int pickB = juce::jlimit (0, 5, readInt (bassSoundP));
+    const int bass = chordSound == 0 ? 0 : pickB <= 1 ? genreBassSound (readInt (genreP)) : basses[pickB];
+    for (size_t k = 0; k < 3; ++k)
+    {
+        s->levels[k] = std::pow (levelP[k]->load() / 100.0f, 1.6f);
+        auto& f = s->fx[k]; const auto& q = fxP[k]; auto val = [&q] (int i) { return q[(size_t) i]->load() / 100.0f; };
+        f = { val (0), val (1), val (2), val (3), val (4), val (5), val (6), val (7), val (8), val (9), val (10), val (11), val (12), val (13) };
+    }
+    const PreviewSynth::Shape shape { toneP->load() / 100.0f, bloomP->load() / 100.0f, spaceP->load() / 100.0f, driveP->load() / 100.0f, trebleP->load() / 100.0f };
+
+    juce::AudioBuffer<float> out (2, total); out.clear();
+    juce::AudioBuffer<float> blk (2, 512);
+    juce::MidiBuffer mb;
+    size_t e = 0;
+    for (int pos = 0; pos < total; pos += 512)
+    {
+        const int n = juce::jmin (512, total - pos);
+        blk.setSize (2, n, false, false, true); blk.clear(); mb.clear();
+        while (e < evs.size() && evs[e].at < pos + n) { mb.addEvent (evs[e].m, juce::jmax (0, evs[e].at - pos)); ++e; }
+        s->render (blk, mb, chordSound, own > 0 ? own - 1 : chordSound, volP->load() / 100.0f, shape, bass);
+        for (int ch = 0; ch < 2; ++ch) out.copyFrom (ch, pos, blk, ch, 0, n);
+    }
+    for (int ch = 0; ch < 2; ++ch)                              // the ring-out goes back to the start, so the loop is seamless
+        for (int i = 0; i < tail && i < loopN; ++i) out.getWritePointer (ch)[i] += out.getReadPointer (ch)[loopN + i];
+    const float peak = out.getMagnitude (0, loopN);
+    if (peak > 0.97f) out.applyGain (0, loopN, 0.97f / peak);
+
+    juce::StringArray names;
+    if (which & Chords) names.add ("Chords");
+    if (which & Melody) names.add ("Melody");
+    if (which & Bass)   names.add ("Bass");
+    const auto scale = scales()[(size_t) juce::jlimit (0, (int) scales().size() - 1, param ("scale"))].name;
+    const auto file = folder.getChildFile (juce::File::createLegalFileName (names.joinIntoString (", ") + " - " + genres()[(size_t) param ("genre")].name + " - "
+                                           + keyName (v->key, v->minorKey) + " " + scale + " " + juce::String (juce::roundToInt (hostBpm.load())) + " bpm.wav"));
+    file.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::FileOutputStream> os (file.createOutputStream());
+    if (os == nullptr) return {};
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0));
+    if (w == nullptr) return {};
+    os.release();
+    w->writeFromAudioSampleBuffer (out, 0, loopN);
+    w.reset();
     return file;
 }
 

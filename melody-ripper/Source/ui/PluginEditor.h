@@ -48,9 +48,9 @@ private:
         MelodyRipperProcessor& proc;
         Reels reels; Roll roll; Tiles tiles; Tweak tweak; Sheet sheet;
         // the front of the plugin
-        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood, cMood, cRate, bassOct, melRange, melNotes;
+        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood, cMood, cRate, bassOct, melRange, melNotes, flair;
         // the drawer
-        Field source, length, voicing, tChordSnd, tInstr, tMood, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
+        Field source, length, voicing, tChordSnd, tInstr, tMood, tFlair, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;
         Dome resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
@@ -62,7 +62,7 @@ private:
         int dockTop() const;
         void placeTweak();
         Knob* knobAt (std::map<juce::String, std::unique_ptr<Knob>>&, const juce::String& id, juce::Rectangle<int> r, bool show);
-        Ticket ticket;
+        Ticket ticket, audio;
         juce::String toast;
     };
 

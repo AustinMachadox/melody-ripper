@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0
+
+- Audio drag-out: an Audio tile next to Rip all. Drag it into your song to get a WAV of one loop of the built-in sounds, looping cleanly. A click saves it to the Desktop.
+- Runs and flourishes (Studio, Tweak > Melody): Off by default (only the odd wild-card spin goes off a little). Pick Auto to let each genre decide, or Some or Lots. Little piano and guitar runs, bell trills, and pluck-style chord-note hops in EDM, House and Synthwave. Wild-card spins get more.
+- Researched every genre again: Boom bap, Plugg, House, Dancehall and Jazz were tuned (sparser, tighter loops; Jazz can outline chord notes on wild-card spins).
+- Drill, Reggaeton and EDM retuned: Drill is sparser and tighter with bell trills, Reggaeton writes a short singable hook, EDM hops between chord notes like a pluck.
+- Each piano roll lane now has just the dice in its top right corner in both views. The New buttons are gone because the dice do the same job.
+
 ## 1.4.0
 
 - Melodies, all 24 genres: each genre now has its own character (researched). The hip-hop family writes short repeating loops that sit still and leave room; R&B and Neo-soul sit behind the beat and run into the end of a phrase; Blues and Afrobeats play a phrase, leave a gap, then answer; Rock, Country, Blues, Trap and others keep to five-note scales; EDM and House keep simple hooks.

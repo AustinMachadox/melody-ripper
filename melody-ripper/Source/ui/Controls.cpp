@@ -546,7 +546,7 @@ void Ticket::paint (juce::Graphics& g)
     r = r.translated (0, (1.0f - ease) * 10.0f);
     dome (g, r, 8, finish().lo.interpolatedWith (finish().hi, 0.55f + 0.25f * lift), 1.0f - ease, 0);
     g.setColour (finish().pale.withAlpha (ease));
-    g.setFont (display (27)); g.drawText (label, r.withTrimmedBottom (r.getHeight() * 0.36f).translated (0, 4), J::centred);
+    g.setFont (display (labelSize)); g.drawText (label, r.withTrimmedBottom (r.getHeight() * 0.36f).translated (0, 4), J::centred);
     g.setColour (finish().accent.withAlpha (ease));
-    g.setFont (text (14.5f)); g.drawText ("Drag into your song", r.withTrimmedTop (r.getHeight() * 0.54f).translated (0, -4), J::centred);
+    g.setFont (text (subSize)); g.drawText (sub, r.withTrimmedTop (r.getHeight() * 0.54f).translated (0, -4), J::centred);
 }
