@@ -48,7 +48,7 @@ private:
         MelodyRipperProcessor& proc;
         Reels reels; Roll roll; Tiles tiles; Tweak tweak; Sheet sheet;
         // the front of the plugin
-        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood;
+        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood, cMood, cRate, bassOct, melRange;
         // the drawer
         Field source, length, voicing, tChordSnd, tInstr, tMood, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;

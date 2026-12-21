@@ -26,6 +26,7 @@ struct Dome : Control
     Icon icon = Icon::None;
     float radius = 20.0f, fontSize = 24.0f, margin = 10.0f;
     bool quiet = false;                   // plain text buttons inside a lane
+    bool diceOnly = false;                // just the tumbling dice, no words
     std::function<juce::Colour()> colour;
     std::function<void()> onClick;
     bool on = false;

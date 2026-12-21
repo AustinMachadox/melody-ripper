@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.2
+
+- The ESSENTIALS / STUDIO switch is now a slide switch in the window colour.
+- Essentials: each piano roll header has its own Sound dropdown and a dice-only Spin button (hover to see what it does). The bottom has a box per part: Melody (Plays like, Mood, Range), Chords (Mood, Speed, Chords, Style), Bass (Style, Octave).
+- New Chord mood (separate from the melody mood): changes how strummed and loose the chords are.
+
 ## 1.3.1
 
 - New ESSENTIALS / STUDIO switch (small 3D knob between Spin and Rip all). Opens on ESSENTIALS: big rolls and plain dropdowns, no knobs. STUDIO is the full screen.

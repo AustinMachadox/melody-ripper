@@ -72,12 +72,12 @@ static void drawSpark (juce::Graphics& g, juce::Point<float> c, float r, juce::C
 }
 
 // The extras drawn over the Spin button: a flash that sweeps across, two dice that tumble, sparks that fly out.
-static void paintFun (juce::Graphics& g, juce::Rectangle<float> r, float t, int seed, juce::Colour col, float radius, bool stacked = false)
+static void paintFun (juce::Graphics& g, juce::Rectangle<float> r, float t, int seed, juce::Colour col, float radius, bool stacked = false, bool solo = false)
 {
     const bool moving = t < 1.0f;
     const auto ink = inkOn (col);
-    const float ds = stacked ? juce::jmin (r.getHeight() * 0.25f, 30.0f) : juce::jmin (r.getHeight() * 0.40f, 40.0f);
-    const float cy = stacked ? r.getY() + r.getHeight() * 0.30f : r.getCentreY();
+    const float ds = solo ? juce::jmin (r.getHeight() * 0.62f, 22.0f) : stacked ? juce::jmin (r.getHeight() * 0.25f, 30.0f) : juce::jmin (r.getHeight() * 0.40f, 40.0f);
+    const float cy = solo ? r.getCentreY() : stacked ? r.getY() + r.getHeight() * 0.30f : r.getCentreY();
 
     if (moving)
     {
@@ -91,7 +91,7 @@ static void paintFun (juce::Graphics& g, juce::Rectangle<float> r, float t, int 
     }
 
     // dice
-    const float cxL = stacked ? r.getCentreX() - ds * 0.525f : r.getX() + 38.0f + ds * 0.5f;
+    const float cxL = solo ? r.getCentreX() - ds * 0.525f : stacked ? r.getCentreX() - ds * 0.525f : r.getX() + 38.0f + ds * 0.5f;
     for (int d = 0; d < 2; ++d)
     {
         const float ph = moving ? t : 1.0f;
@@ -138,6 +138,7 @@ void Dome::paint (juce::Graphics& g)
     if (fun && live)
     {
         const bool stacked = r.getWidth() < 200.0f;
+        if (diceOnly) { paintFun (g, face, burst, seed, col, juce::jmin (radius, r.getHeight() / 2), true, true); return; }
         paintFun (g, face, burst, seed, col, juce::jmin (radius, r.getHeight() / 2), stacked);
         if (stacked) face.removeFromTop (face.getHeight() * 0.48f); else face.removeFromLeft (118.0f);
         g.setColour (inkOn (col));
@@ -164,41 +165,33 @@ void Rotary::paint (juce::Graphics& g)
     const int pos = state ? state() : 0;
     auto r = getLocalBounds().toFloat().reduced (2.0f);
     plate (g, r, 9.0f, 1.0f);
-    const auto c = juce::Point<float> (r.getCentreX(), r.getBottom() - r.getHeight() * 0.40f);
-    const float rad = juce::jmin (r.getWidth() * 0.27f, 22.0f);
-    const float angs[2] = { -2.35f, -0.79f };
     g.setFont (bold (8.5f));
     for (int i = 0; i < 2; ++i)
     {
-        const float ax = std::cos (angs[i]), ay = std::sin (angs[i]);
         g.setColour (finish().pale.withAlpha (i == pos ? 1.0f : 0.5f));
-        g.drawLine (c.x + ax * (rad + 6), c.y + ay * (rad + 6), c.x + ax * (rad + 10), c.y + ay * (rad + 10), 1.6f);
-        g.drawText (i == 0 ? left : right, juce::Rectangle<float> (i == 0 ? r.getX() + 5 : r.getX() + r.getWidth() * 0.6f, r.getY() + 4, i == 0 ? r.getWidth() * 0.62f : r.getWidth() * 0.4f - 5, 12), i == 0 ? J::centredLeft : J::centredRight);
+        g.drawText (i == 0 ? left : right, juce::Rectangle<float> (i == 0 ? r.getX() + 6 : r.getX() + r.getWidth() * 0.6f, r.getY() + 6, i == 0 ? r.getWidth() * 0.62f : r.getWidth() * 0.4f - 6, 12), i == 0 ? J::centredLeft : J::centredRight);
     }
-    // 3D: a shadow on the plate, a knurled skirt, a lit dome, and a sunken cap
-    for (int k = 3; k >= 1; --k) { g.setColour (juce::Colours::black.withAlpha (0.16f)); g.fillEllipse (juce::Rectangle<float> (rad * 2.25f + k * 2.5f, rad * 2.25f + k * 2.5f).withCentre (c.translated (1.5f, 4.0f))); }
-    const float sk = rad * 1.14f;
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff9b7a48), c.x - sk, c.y - sk, juce::Colour (0xff2c1a0c), c.x + sk, c.y + sk, false));
-    g.fillEllipse (juce::Rectangle<float> (sk * 2, sk * 2).withCentre (c));
-    for (int k = 0; k < 28; ++k)
+    // the slot the switch slides in
+    auto slot = juce::Rectangle<float> (r.getX() + 10, r.getCentreY() + 2, r.getWidth() - 20, 22.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0b0712), 0, slot.getY(), juce::Colour (0xff2a2038), 0, slot.getBottom(), false));
+    g.fillRoundedRectangle (slot, 11.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.14f)); g.drawRoundedRectangle (slot.expanded (0.5f), 11.0f, 1.0f);
+    // the lit half shows which side is on
+    const float tw = 38.0f, th = 28.0f;
+    const float tx = pos ? slot.getRight() - tw - 2 : slot.getX() + 2;
+    auto thumb = juce::Rectangle<float> (tx, slot.getCentreY() - th * 0.5f, tw, th);
+    g.setColour (finish().accent.withAlpha (0.35f)); g.fillRoundedRectangle (pos ? juce::Rectangle<float> (slot.getX() + 3, slot.getY() + 3, thumb.getX() - slot.getX() - 2, slot.getHeight() - 6) : juce::Rectangle<float> (thumb.getRight() - 4, slot.getY() + 3, slot.getRight() - thumb.getRight() + 1, slot.getHeight() - 6), 8.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.4f)); g.fillRoundedRectangle (thumb.translated (1.5f, 3.0f).expanded (1.0f), 8.0f);
+    g.setGradientFill (juce::ColourGradient (finish().pale.interpolatedWith (juce::Colours::white, 0.35f), thumb.getX(), thumb.getY(), finish().hi.interpolatedWith (finish().pale, 0.3f), thumb.getX(), thumb.getBottom(), false));
+    g.fillRoundedRectangle (thumb, 7.0f);
+    g.setColour (finish().deep); g.drawRoundedRectangle (thumb, 7.0f, 1.0f);
+    for (int k = -2; k <= 2; ++k)
     {
-        const float t = k * 6.2832f / 28.0f, ca = std::cos (t), sa = std::sin (t);
-        g.setColour (juce::Colour (0xff1e1208).withAlpha (0.55f)); g.drawLine (c.x + ca * sk * 0.9f, c.y + sa * sk * 0.9f, c.x + ca * sk, c.y + sa * sk, 1.2f);
+        const float x = thumb.getCentreX() + k * 5.0f;
+        g.setColour (finish().deep.withAlpha (0.6f)); g.drawLine (x, thumb.getY() + 6, x, thumb.getBottom() - 6, 1.4f);
+        g.setColour (juce::Colours::white.withAlpha (0.6f)); g.drawLine (x + 1.2f, thumb.getY() + 6, x + 1.2f, thumb.getBottom() - 6, 1.0f);
     }
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffff6dc), c.x - rad * 0.45f, c.y - rad * 0.55f, juce::Colour (0xff9c8256), c.x + rad * 0.8f, c.y + rad * 0.9f, true));
-    g.fillEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c));
-    g.setColour (juce::Colour (0xff5a4128).withAlpha (0.8f)); g.drawEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c), 1.0f);
-    const float cap = rad * 1.32f;
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffbfa874), c.x, c.y - cap * 0.5f, juce::Colour (0xfffbf0d2), c.x, c.y + cap * 0.5f, false));
-    g.fillEllipse (juce::Rectangle<float> (cap, cap).withCentre (c));
-    g.setColour (juce::Colour (0xff6b5030).withAlpha (0.7f)); g.drawEllipse (juce::Rectangle<float> (cap, cap).withCentre (c), 0.8f);
-    // the pointer: a dark groove with a light edge under it
-    const float a = angs[pos], px = std::cos (a), py = std::sin (a);
-    g.setColour (juce::Colours::white.withAlpha (0.7f)); g.drawLine (c.x + px * rad * 0.3f, c.y + py * rad * 0.3f + 1.2f, c.x + px * rad * 0.98f, c.y + py * rad * 0.98f + 1.2f, 3.2f);
-    g.setColour (juce::Colour (0xff3a2412)); g.drawLine (c.x + px * rad * 0.3f, c.y + py * rad * 0.3f, c.x + px * rad * 0.98f, c.y + py * rad * 0.98f, 3.2f);
-    // a highlight where the light catches the dome
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.55f), c.x - rad * 0.5f, c.y - rad * 0.62f, juce::Colours::white.withAlpha (0.0f), c.x - rad * 0.1f, c.y - rad * 0.2f, true));
-    g.fillEllipse (juce::Rectangle<float> (rad * 1.0f, rad * 0.7f).withCentre (c.translated (-rad * 0.42f, -rad * 0.62f)));
+    g.setColour (juce::Colours::white.withAlpha (0.5f)); g.drawLine (thumb.getX() + 6, thumb.getY() + 1.5f, thumb.getRight() - 6, thumb.getY() + 1.5f, 1.5f);
 }
 
 void Lamp::paint (juce::Graphics& g)

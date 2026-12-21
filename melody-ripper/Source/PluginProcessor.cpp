@@ -9,7 +9,7 @@ static int readInt (const std::atomic<float>* p) { return (int) std::lround (p->
 // Parameters that undo restores. Finish, sound and window size are left alone.
 static const char* const undoParams[] = { "genre", "source", "parts", "key", "scale", "custommask", "density", "leap", "gate", "swing",
                                           "repeat", "human", "lowoct", "range", "seed", "chords", "barsper", "progseed",
-                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed", "strum", "chuman", "bassdrive", "mood", "basstreble", "bassoct" };
+                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed", "strum", "chuman", "bassdrive", "mood", "basstreble", "bassoct", "chordmood" };
 
 const std::array<FxDef, numFx>& fxDefs()
 {
@@ -102,6 +102,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
         for (size_t i = 0; i < genres().size(); ++i) choice (("gc" + juce::String ((int) i)).toRawUTF8(), "Genre colour", tints, 0);
     }
     choice ("uimode", "Screen", { "Simple", "Detailed" }, 0);
+    choice ("chordmood", "Chord mood", StringArray (moodNames().data(), (int) moodNames().size()), 0);
     return l;
 }
 
@@ -113,7 +114,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
     genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed"); strumP = get ("strum"); chumanP = get ("chuman"); driveP = get ("bassdrive"); for (int k = 0; k < 3; ++k) for (int i = 0; i < numFx; ++i) fxP[(size_t) k][(size_t) i] = get ((juce::String ("fx") + "cmb"[k] + fxDefs()[(size_t) i].id).toRawUTF8()); moodP = get ("mood"); trebleP = get ("basstreble"); bassOctP = get ("bassoct");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
-    for (auto* id : { "theme", "chords", "barsper", "richness", "uimode" }) get (id);
+    for (auto* id : { "theme", "chords", "barsper", "richness", "uimode", "chordmood" }) get (id);
 
     library(); flow (0, 0, 0, 0, false);       // build the tables now, not on the audio thread
     const juce::ScopedLock sl (modelLock);
@@ -176,6 +177,11 @@ GenSettings MelodyRipperProcessor::settings() const
     s.strum = readInt (strumP); s.chordHuman = readInt (chumanP);
     s.bassOct = readInt (bassOctP) - 1;
     applyMood (s, readInt (moodP));
+    {   // the chords have a mood of their own: it loosens or tightens how the hand plays them
+        static const int cm[][2] = { { 0, 0 }, { 8, 4 }, { 25, 20 }, { 18, 6 }, { 30, 14 }, { 12, 6 }, { 10, 6 }, { 14, 10 }, { 22, 8 }, { 4, 2 }, { 18, 14 }, { 12, 4 } };
+        const int m = juce::jlimit (0, 11, param ("chordmood"));
+        s.strum = juce::jmin (100, s.strum + cm[m][0]); s.chordHuman = juce::jmin (100, s.chordHuman + cm[m][1]);
+    }
     const float more = (float) (s.range - 1);                      // a wider range asks for a busier, more wandering tune
     s.density = juce::jmin (1.0f, s.density + 0.07f * more); s.leap = juce::jmin (1.0f, s.leap + 0.10f * more);
     return s;
@@ -196,7 +202,7 @@ std::array<int, 24> MelodyRipperProcessor::partSig() const
     s[18] = readInt (voicingP);
     s[19] = readInt (bassSeedP);
     s[20] = readInt (strumP);
-    s[21] = readInt (chumanP);
+    s[21] = readInt (chumanP) * 16 + param ("chordmood");
     s[22] = readInt (moodP);
     s[23] = readInt (bassOctP);
     return s;
