@@ -199,7 +199,7 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
         fader.repaint();
     };
     spin.label = "Spin"; spin.radius = 8; spin.fontSize = 22; spin.fun = true;
-    spin.onClick = [this] { ed.spinChords = proc.spinsChords(); ed.spinMelody = proc.hearsMelody() && ! (ed.view.keepMelody && proc.spinsChords()); proc.spin(); if (! proc.hostPlaying.load()) proc.previewOn = true; };
+    spin.onClick = [this] { ed.spinChords = proc.spinsChords(); ed.spinMelody = proc.hearsMelody() && ! (ed.view.melodyHeld && proc.spinsChords()); proc.spin(); if (! proc.hostPlaying.load()) proc.previewOn = true; };
 
     const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("MelodyRipper");
     ticket.label = "Rip it"; ticket.sub = "Drag out as MIDI"; ticket.view = &ed.view;
@@ -800,7 +800,7 @@ void MelodyRipperEditor::sync()
     stage.speed.setDim (! chordsOn); stage.rich.setDim (! chordsOn);
     stage.hear.repaint();
     stage.placeLanes();
-    const bool tune = proc.hearsMelody() && ! view.keepMelody;
+    const bool tune = proc.hearsMelody() && ! view.melodyHeld;
     stage.spin.sub = on == Parts::Melody ? "New melody" : tune ? "Chords + melody" : proc.hearsMelody() && view.clip.numMelody > 0 ? "Chords, same tune" : "New chords";
     static const char* rips[] = { "", "Rip chords", "Rip melody", "Rip both", "Rip bass", "Rip both", "Rip both", "Rip all" };
     stage.ticket.label = rips[on & 7];

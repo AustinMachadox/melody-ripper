@@ -97,7 +97,7 @@ juce::Rectangle<float> Sheet::keyArea (int semi) const
 }
 juce::Rectangle<float> Sheet::tileArea (int i) const
 {
-    const int cols = 6; const float w = ((float) getWidth() - 48) / (float) cols, h = ((float) getHeight() - 92) / 4.0f;
+    const int cols = 6, rows = ((int) genres().size() + cols - 1) / cols; const float w = ((float) getWidth() - 48) / (float) cols, h = ((float) getHeight() - 92) / (float) rows;
     return juce::Rectangle<float> (24 + (float) (i % cols) * w, 76 + (float) (i / cols) * h, w, h).reduced (6);
 }
 

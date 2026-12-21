@@ -36,6 +36,14 @@ const Habit habits[] =
     { Sub,     .85f, { "R--R--..R--R--..", "R-----R--R------", "R--R--..R--F--.." } },      // Dancehall
     { Synth,  1.00f, { "R---------------", "R---------------", "R-----------F---" } },      // Cinematic
     { Synth,   .90f, { "R--O---..F--R---", "R-..F-.S---R-T--", "R--S---..F--A---" } },      // Experimental
+    { Sub,    1.00f, { "R-------..R-....", "R---..R---------", "R-------..R---F-" } },      // Phonk: heavy 808, few notes
+    { Sub,    1.00f, { "R---R-..R---R-..", "R-----R-R---..R-", "R---R-..R---F-A-" } },      // Rage
+    { Sub,    1.00f, { "R---------------", "R-----------..R-", "R-----------F---" } },      // Cloud rap
+    { Synth,   .85f, { "R--.R-..R--.F-..", "R-.R..R-..R-F-..", "R--.R-..R--.S-A-" } },      // G-funk: the rolling moog line
+    { Upright, .90f, { "R--.R-..F-R-....", "R---..R-..R-F-..", "R--.R-..F-..S-A-" } },      // Soul sample
+    { Sub,    1.00f, { "R-------..R-----", "R-----R---------", "R-------..F-A---" } },      // Melodic trap
+    { Synth,   .70f, { "R--R--..R--R--..", "R--R-..R--R-F-..", "R--R--..R--R--A-" } },      // Amapiano: the log drum
+    { Sub,    1.00f, { "R---------..R---", "R-----------....", "R-----R-----F---" } },      // Trap soul
 };
 
 // For when you would rather choose the feel yourself

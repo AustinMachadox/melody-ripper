@@ -100,7 +100,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     choice ("colourlevel", "How much colour", { "Full colour", "Balanced", "Minimal", "None" }, 0);
     {   // a colour for each genre, or leave it to follow the music
         StringArray tints { "Follow the music" }; for (const auto& f : look::finishes()) tints.add (f.name);
-        for (size_t i = 0; i < genres().size(); ++i) choice (("gc" + juce::String ((int) i)).toRawUTF8(), "Genre colour", tints, 0);
+        for (size_t i = 0; i < 24; ++i) choice (("gc" + juce::String ((int) i)).toRawUTF8(), "Genre colour", tints, 0);
     }
     choice ("uimode", "Screen", { "Simple", "Detailed" }, 0);
     choice ("chordmood", "Chord mood", StringArray (moodNames().data(), (int) moodNames().size()), 0);
@@ -111,6 +111,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     choice ("genresounds", "Genre sounds", { "Pick for me", "Keep mine" }, 0);
     choice ("endings", "Endings", { "Off", "Sometimes", "Often" }, 0);
     choice ("harmony", "Harmony", { "Off", "3rd above", "6th below", "Octave" }, 0);
+    {   // the colours for genres added later go here, at the end, so nothing saved moves
+        StringArray tints { "Follow the music" }; for (const auto& f : look::finishes()) tints.add (f.name);
+        for (size_t i = 24; i < genres().size(); ++i) choice (("gc" + juce::String ((int) i)).toRawUTF8(), "Genre colour", tints, 0);
+    }
     return l;
 }
 
@@ -573,7 +577,7 @@ void MelodyRipperProcessor::newMelody()
 {
     pushUndo();
     const juce::ScopedLock sl (modelLock);
-    model.keep = false;
+    model.keep = false; model.userLock = false;
     setParam ("seed", (float) ((param ("seed") + 1 + juce::Random::getSystemRandom().nextInt (9998)) % 10000));
     rebuild (true);
     syncSigs();
@@ -646,7 +650,8 @@ void MelodyRipperProcessor::setGenre (int i)
     setParam ("chordstyle", (float) g.chordStyle);
     // the sounds that suit the genre: { chords, melody } as built-in sound numbers (melody 0 = same as the chords). Experimental leaves yours alone
     static constexpr int fit[][2] = { { 5, 0 }, { 5, 0 }, { 6, 3 }, { 1, 0 }, { 6, 12 }, { 1, 0 }, { 6, 15 }, { 1, 2 }, { 5, 3 }, { 1, 0 }, { 6, 3 }, { 6, 7 },
-                                      { 5, 17 }, { 6, 7 }, { 1, 0 }, { 5, 17 }, { 5, 0 }, { 5, 0 }, { 14, 0 }, { 13, 0 }, { 12, 0 }, { 6, 2 }, { 18, 5 }, { 0, 0 } };
+                                      { 5, 17 }, { 6, 7 }, { 1, 0 }, { 5, 17 }, { 5, 0 }, { 5, 0 }, { 14, 0 }, { 13, 0 }, { 12, 0 }, { 6, 2 }, { 18, 5 }, { 0, 0 },
+                                      { 6, 3 }, { 6, 15 }, { 16, 3 }, { 6, 7 }, { 1, 0 }, { 5, 3 }, { 1, 3 }, { 1, 0 } };
     if (param ("genresounds") == 0 && i >= 0 && i < (int) (sizeof (fit) / sizeof (fit[0])) && fit[i][0] != 0)
     {
         setParam ("sound", (float) fit[i][0]);
@@ -765,7 +770,7 @@ void MelodyRipperProcessor::toggleLock (int i)
 void MelodyRipperProcessor::setKeepMelody (bool k)
 {
     const juce::ScopedLock sl (modelLock);
-    model.keep = k;
+    model.keep = k; model.userLock = k;
     ++version;
 }
 
@@ -1008,7 +1013,8 @@ void MelodyRipperProcessor::getView (View& v) const
     v.live = param ("source") == 0;
     v.slots = model.slots;
     v.progName = model.name; v.progNote = model.note;
-    v.keepMelody = model.keep;
+    v.keepMelody = model.userLock;                  // the padlock only shows what the person clicked
+    v.melodyHeld = model.keep;
     v.key = param ("key");
     v.scaleMask = scaleMaskNow();
     v.minorKey = model.minorKey;
@@ -1445,6 +1451,7 @@ void MelodyRipperProcessor::getStateInformation (juce::MemoryBlock& dest)
     c->setAttribute ("note", m.model.note);
     c->setAttribute ("minor", m.model.minorKey);
     c->setAttribute ("keep", m.model.keep);
+    c->setAttribute ("lock", m.model.userLock);
     c->setAttribute ("width", editorWidth.load());
     copyXmlToBinary (*xml, dest);
 }
@@ -1527,6 +1534,7 @@ void MelodyRipperProcessor::setStateInformation (const void* data, int size)
         model.note = c->getStringAttribute ("note");
         if (! old) model.minorKey = c->getBoolAttribute ("minor", model.minorKey);
         model.keep = c->getBoolAttribute ("keep", false);
+        model.userLock = c->getBoolAttribute ("lock", false);
         editorWidth = c->getIntAttribute ("width", 0);
     }
     if (model.slots.empty()) pickProgression();

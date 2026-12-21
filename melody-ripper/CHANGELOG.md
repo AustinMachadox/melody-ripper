@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.3
+- Keep padlock only locks when you click it. Edits, Vary and loaded saved melodies still protect the tune, without lighting the padlock.
+- Country reworked: hook-based, fewer notes, more repeated notes and syncopated pickups instead of a stepwise walk.
+- 8 new genres at the end of the list: Phonk, Rage, Cloud rap, G-funk, Soul sample, Melodic trap, Amapiano, Trap soul. Each has its own scale, rhythm, bass and fitting sounds.
+- Genre page shows five rows. Tempo hints updated for Rage, G-funk, Amapiano, Afrobeats.
+
 ## 1.6.2
 - Saved melodies remember the genre and key they were made in (e.g. "Plugg - C minor - 12 notes").
 - The Rip button now says "Drag out as MIDI"; help text and the Start here tip say MIDI too.

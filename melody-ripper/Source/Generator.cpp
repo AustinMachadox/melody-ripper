@@ -84,7 +84,7 @@ const std::vector<Genre>& genres()
         { "Reggaeton",  "90-100 BPM",       1, 55, 20, 55,  0, 85, 10, 5, 2, 15, LA,             0, 5, .00f, false, {{ 1,0,.2f,.9f, 0,.2f,.85f,0, .7f,0,.2f,.9f, 0,.2f,.85f,.1f }} },
         { "Lo-fi",      "70-90 BPM",        2, 40, 18, 85, 18, 65, 45, 5, 2, 12, LF|JZ,          2, 1, .05f, false, {{ 1,0,.25f,0, .4f,0,.45f,.2f, .8f,0,.3f,0, .4f,.15f,.5f,.2f }} },
         { "EDM",        "120-130 BPM",      1, 65, 30, 70,  0, 90,  0, 5, 2, 20, EL|PO,          0, 0, .00f, false, {{ 1,0,.6f,0, .9f,0,.6f,.1f, .95f,0,.6f,0, .9f,.1f,.6f,.3f }} },
-        { "Afrobeats",  "95-110 BPM",       4, 55, 25, 60,  6, 80, 20, 5, 2, 12, LA|PO,          1, 5, .00f, false, {{ 1,0,.25f,.8f, .3f,.2f,.75f,0, .6f,0,.3f,.8f, .3f,.2f,.7f,.35f }} },
+        { "Afrobeats",  "95-115 BPM",       4, 55, 25, 60,  6, 80, 20, 5, 2, 12, LA|PO,          1, 5, .00f, false, {{ 1,0,.25f,.8f, .3f,.2f,.75f,0, .6f,0,.3f,.8f, .3f,.2f,.7f,.35f }} },
         { "Drill",      "138-145 BPM",      6, 45, 35, 45,  0, 82,  8, 5, 2, 18, HH|CI,          0, 0, .45f, false, {{ 1,0,0,.6f, 0,0,.7f,0, 0,.3f,.5f,0, .6f,0,.2f,.4f }} },
         { "Boom bap",   "85-95 BPM",        5, 48, 25, 65, 24, 80, 35, 5, 2, 18, HH|JZ,          2, 4, .08f, false, {{ 1,0,.35f,.4f, .3f,0,.6f,.2f, .5f,.2f,.6f,0, .5f,0,.4f,.4f }} },
         { "Plugg",      "140-160 BPM",      0, 45, 30, 75,  0, 78, 12, 5, 2, 15, LF|RB,          2, 0, .10f, false, {{ 1,0,.4f,0, .3f,0,.7f,0, .4f,0,.6f,0, .5f,0,.4f,.1f }} },
@@ -96,11 +96,19 @@ const std::vector<Genre>& genres()
         { "Jazz",       "110-200 BPM",     44, 70, 35, 85, 60, 35, 35, 5, 2,  5, JZ,             2, 4, .22f, true,  {{ .7f,0,.8f,0, .7f,0,.85f,0, .7f,0,.8f,0, .7f,0,.85f,0 }} },
         { "Blues",      "70-130 BPM",       7, 50, 25, 80, 60, 78, 35, 5, 2, 15, BL,             1, 2, .25f, true,  {{ .8f,0,.5f,0, .7f,0,.7f,0, .5f,0,.6f,0, .4f,0,.4f,0 }} },
         { "Rock",       "100-150 BPM",      5, 55, 25, 75,  0, 82, 12, 5, 2, 15, RK,             0, 0, .00f, false, {{ 1,0,.6f,0, .7f,0,.7f,0, .7f,0,.6f,0, .7f,0,.6f,.15f }} },
-        { "Country",    "80-120 BPM",       4, 55, 25, 85,  0, 78, 18, 5, 2, 12, PO|RK,          0, 1, .00f, false, {{ 1,0,.5f,0, .7f,0,.6f,0, .8f,0,.5f,0, .7f,0,.5f,0 }} },
+        { "Country",    "80-120 BPM",       4, 56, 30, 70,  0, 80, 22, 5, 2, 30, PO|RK,          0, 1, .00f, false, {{ 1,0,.3f,.5f, .7f,0,.5f,.35f, .85f,0,.35f,.5f, .6f,0,.5f,.55f }} },
         { "Latin pop",  "90-130 BPM",       6, 60, 28, 65,  0, 80, 15, 5, 2, 12, LA|PO,          1, 5, .05f, false, {{ 1,0,.3f,.7f, .2f,0,.8f,.1f, .4f,0,.8f,0, .7f,0,.4f,.2f }} },
         { "Dancehall",  "90-110 BPM",       1, 50, 20, 50,  0, 86, 10, 5, 2, 20, LA|HH,          0, 5, .00f, false, {{ 1,0,0,.8f, .2f,0,.8f,0, .5f,0,0,.8f, .2f,0,.7f,0 }} },
         { "Cinematic",  "60-120 BPM",       1, 35, 35,100,  0, 85, 20, 5, 2,  8, CI|CL,          0, 0, .10f, false, {{ 1,0,.1f,0, .5f,0,.2f,0, .8f,0,.1f,0, .5f,0,.3f,0 }} },
         { "Experimental","Any tempo",      10, 55, 55, 70,  0, 45, 30, 4, 3,  5, OD|JZ|CI,       1, 7, .25f, false, {{ .8f,.3f,.3f,.5f, .3f,.4f,.4f,.3f, .5f,.4f,.3f,.4f, .4f,.3f,.5f,.4f }} },
+        { "Phonk",       "130-150 BPM",      8, 34, 15, 55,  0, 85, 10, 5, 2, 35, HH|CI,          0, 4, .12f, false, {{ 1,0,0,.4f, 0,0,.6f,0, .9f,0,0,.5f, 0,.2f,.55f,0 }} },
+        { "Rage",        "140-155 BPM",      1, 58, 35, 45,  0, 80,  5, 5, 2, 10, EL|CI,          0, 6, .22f, false, {{ 1,.3f,.6f,.3f, .8f,.3f,.6f,.4f, .9f,.3f,.6f,.3f, .7f,.35f,.6f,.45f }} },
+        { "Cloud rap",   "120-150 BPM",      2, 35, 20, 95,  0, 65, 30, 5, 2, 12, LF|CI,          2, 0, .05f, false, {{ 1,0,0,0, .35f,0,.4f,0, .7f,0,0,0, .3f,0,.4f,0 }} },
+        { "G-funk",      "85-100 BPM",       2, 50, 20, 70, 28, 80, 25, 5, 2, 15, HH|JZ,          2, 15, .05f, false, {{ 1,0,.3f,.5f, .4f,0,.7f,.2f, .8f,0,.3f,.5f, .3f,.3f,.6f,.3f }} },
+        { "Soul sample", "85-98 BPM",        0, 50, 25, 85, 30, 70, 35, 5, 2, 12, RB|GO|HH,      2, 4, .05f, false, {{ 1,0,.25f,.4f, .5f,0,.55f,.3f, .8f,0,.3f,.45f, .4f,0,.5f,.4f }} },
+        { "Melodic trap","135-160 BPM",      1, 55, 30, 72,  0, 82,  8, 5, 2, 15, HH|CI|EL,       1, 0, .30f, false, {{ 1,0,.3f,.4f, .5f,0,.6f,.2f, .8f,0,.3f,.4f, .4f,.2f,.6f,.4f }} },
+        { "Amapiano",    "108-115 BPM",      2, 45, 25, 65,  0, 80, 25, 5, 2, 15, JZ|RB,          2, 4, .05f, false, {{ 1,0,0,.6f, 0,0,.8f,0, .5f,0,0,.7f, 0,.3f,.6f,0 }} },
+        { "Trap soul",   "65-80 BPM",        1, 45, 25, 90, 10, 65, 30, 5, 2, 10, RB|HH,          2, 1, .20f, false, {{ 1,.15f,.3f,.45f, .4f,.2f,.55f,.3f, .7f,.2f,.4f,.5f, .3f,.3f,.55f,.4f }} },
     };
     return g;
 }
@@ -156,10 +164,18 @@ const Style& styleFor (const char* genre)
         { "Jazz",           0.90f, 0,  false, 0.30f, 0.02f, false, false, false },
         { "Blues",          0.70f, 14, false, 0.30f, 0.03f, true,  true,  false },
         { "Rock",           0.82f, 12, true,  0.30f, 0.00f, true,  false, false },
-        { "Country",        0.88f, 14, false, 0.30f, 0.00f, true,  false, false },
+        { "Country",        0.80f, 11, true,  0.15f, 0.00f, true,  true,  false },
         { "Latin pop",      0.80f, 13, true,  0.30f, 0.00f, false, false, false },
         { "Dancehall",      0.70f, 10, true,  0.30f, 0.00f, true,  false, false },
-        { "Cinematic",      0.80f, 14, false, 0.40f, 0.00f, false, false, false } };
+        { "Cinematic",      0.80f, 14, false, 0.40f, 0.00f, false, false, false },
+        { "Phonk",          0.48f,  7, true,  0.20f, 0.00f, false, false, false },
+        { "Rage",           0.78f, 12, true,  0.30f, 0.00f, false, false, false },
+        { "Cloud rap",      0.50f, 10, true,  0.30f, 0.05f, false, false, false },
+        { "G-funk",         0.70f,  9, true,  0.30f, 0.04f, true,  true,  false },
+        { "Soul sample",    0.72f, 12, true,  0.30f, 0.04f, false, true,  false },
+        { "Melodic trap",   0.70f, 12, true,  0.30f, 0.00f, false, false, true  },
+        { "Amapiano",       0.62f, 11, true,  0.25f, 0.00f, true,  true,  false },
+        { "Trap soul",      0.66f, 12, false, 0.35f, 0.05f, false, false, true  } };
     static const Style open { "", 0.88f, 0, false, 0.30f, 0.0f, false, false, false };
     for (const auto& t : table) if (std::strcmp (t.name, genre) == 0) return t;
     return open;
@@ -178,8 +194,10 @@ const Flavor& flavorFor (const char* genre)
         { "Reggaeton", 0.12f, 0, 0.10f }, { "Lo-fi", 0.20f, 0, 0.00f },     { "EDM", 0.16f, 0, 0.35f },      { "Afrobeats", 0.16f, 0, 0.08f },
         { "Drill", 0.24f, 1, 0.00f },    { "Boom bap", 0.10f, 0, 0.00f },  { "Plugg", 0.18f, 1, 0.12f },    { "Jersey club", 0.12f, 1, 0.20f },
         { "House", 0.14f, 0, 0.30f },    { "Synthwave", 0.14f, 0, 0.35f }, { "Neo-soul", 0.55f, 0, 0.00f }, { "Gospel", 0.50f, 0, 0.00f },
-        { "Jazz", 0.42f, 0, 0.20f },     { "Blues", 0.34f, 0, 0.00f },     { "Rock", 0.28f, 0, 0.00f },     { "Country", 0.30f, 0, 0.00f },
-        { "Latin pop", 0.20f, 0, 0.12f }, { "Dancehall", 0.14f, 0, 0.00f }, { "Cinematic", 0.16f, 0, 0.15f } };
+        { "Jazz", 0.42f, 0, 0.20f },     { "Blues", 0.34f, 0, 0.00f },     { "Rock", 0.28f, 0, 0.00f },     { "Country", 0.18f, 0, 0.08f },
+        { "Latin pop", 0.20f, 0, 0.12f }, { "Dancehall", 0.14f, 0, 0.00f }, { "Cinematic", 0.16f, 0, 0.15f },
+        { "Phonk", 0.10f, 1, 0.00f }, { "Rage", 0.16f, 0, 0.30f }, { "Cloud rap", 0.12f, 1, 0.00f }, { "G-funk", 0.18f, 0, 0.00f },
+        { "Soul sample", 0.22f, 0, 0.00f }, { "Melodic trap", 0.18f, 2, 0.10f }, { "Amapiano", 0.12f, 0, 0.00f }, { "Trap soul", 0.40f, 0, 0.00f } };
     static const Flavor open { "", 0.20f, 0, 0.0f };
     for (const auto& t : table) if (std::strcmp (t.name, genre) == 0) return t;
     return open;

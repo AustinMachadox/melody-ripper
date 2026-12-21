@@ -19,7 +19,7 @@ struct View
     Clip clip;
     std::vector<Slot> slots;
     juce::String progName, progNote;
-    bool minorKey = false, keepMelody = false, live = false;
+    bool minorKey = false, keepMelody = false, melodyHeld = false, live = false;
     int key = 0, scaleMask = 0;        // relative to the key
 };
 
@@ -140,7 +140,7 @@ private:
     {
         std::vector<Slot> slots;
         juce::String name, note;
-        bool minorKey = false, keep = false;
+        bool minorKey = false, keep = false, userLock = false;   // keep = the tune is protected from a spin; userLock = the padlock was clicked
         std::vector<Note> melody;                   // filled in only for undo and saving
     };
     struct Memento { std::vector<std::pair<juce::String, float>> params; Model model; };
