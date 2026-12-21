@@ -48,11 +48,11 @@ private:
         MelodyRipperProcessor& proc;
         Reels reels; Roll roll; Tiles tiles; Tweak tweak; Sheet sheet;
         // the front of the plugin
-        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood, cMood, cRate, bassOct, melRange;
+        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood, cMood, cRate, bassOct, melRange, melNotes;
         // the drawer
         Field source, length, voicing, tChordSnd, tInstr, tMood, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;
-        Dome resetKnobs, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
+        Dome resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
         std::map<juce::String, std::unique_ptr<Knob>> mk, tk;      // knobs on the front, and knobs in the drawer, by parameter
         struct Box { int part; juce::Rectangle<int> r; };

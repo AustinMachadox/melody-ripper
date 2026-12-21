@@ -43,6 +43,8 @@ struct GenSettings
     bool bass = true;
     bool bassLine = false;                          // a moving line in place of a held root
     int bassFeel = 0, chordSeed = 1, bassVariant = 0, bassOct = 0;                // feel 0 = whatever the genre calls for
+    int mood = 0;                                   // the melody mood, which shapes the tune itself and not only how busy it is
+    bool spicy = false;                             // one spin in four: a looser, more surprising idea
 };
 
 struct Genre

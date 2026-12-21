@@ -176,7 +176,7 @@ GenSettings MelodyRipperProcessor::settings() const
     s.bassVariant = readInt (bassSeedP);
     s.strum = readInt (strumP); s.chordHuman = readInt (chumanP);
     s.bassOct = readInt (bassOctP) - 1;
-    applyMood (s, readInt (moodP));
+    applyMood (s, readInt (moodP)); s.mood = readInt (moodP);
     {   // the chords have a mood of their own: it loosens or tightens how the hand plays them
         static const int cm[][2] = { { 0, 0 }, { 8, 4 }, { 25, 20 }, { 18, 6 }, { 30, 14 }, { 12, 6 }, { 10, 6 }, { 14, 10 }, { 22, 8 }, { 4, 2 }, { 18, 14 }, { 12, 4 } };
         const int m = juce::jlimit (0, 11, param ("chordmood"));
@@ -189,7 +189,7 @@ GenSettings MelodyRipperProcessor::settings() const
 
 std::array<int, 5> MelodyRipperProcessor::progSig() const
 {
-    return { param ("genre"), param ("chords"), param ("progseed"), scaleIsMinor() ? 1 : 0, 0 };
+    return { param ("genre"), param ("chords"), param ("progseed"), scaleIsMinor() ? 1 : 0, param ("chordmood") };
 }
 
 std::array<int, 24> MelodyRipperProcessor::partSig() const
@@ -286,7 +286,8 @@ void MelodyRipperProcessor::pickProgression()
     }
 
     const int want = param ("chords");          // 0-7 = fixed count, 8 = as written
-    if (rng.nextFloat() < 0.28f && ! blues)
+    const int cmood = param ("chordmood");
+    if (rng.nextFloat() < 0.28f && ! blues && cmood == 0)
     {
         model.minorKey = minorKey;
         model.slots.assign ((size_t) (want < 8 ? want + 1 : (rng.nextFloat() < 0.6f ? 4 : 8)), Slot {});
@@ -305,7 +306,42 @@ void MelodyRipperProcessor::pickProgression()
             const bool modeOk = blues ? (p.scale == 7 || p.minor) : p.minor == minorKey;
             if (modeOk && (pass == 1 || (p.tags & tags) != 0) && p.name != model.name) pool.push_back (i);
         }
-    const auto& p = lib[(size_t) pool[(size_t) rng.nextInt ((int) pool.size())]];
+    int pick = rng.nextInt ((int) pool.size());
+    if (cmood != 0 && pool.size() > 1)
+    {
+        // The chord mood steers which progression is chosen: bright moods favour sunny, open chords, dark ones favour minor, heavy, tense chords.
+        static const float target[] = { 0.0f, 0.55f, -0.10f, -0.55f, 0.10f, -0.85f, 0.40f, 0.55f, 0.20f, -0.65f, -0.10f, -0.25f };
+        auto bright = [] (const theory::Progression& q)
+        {
+            float sum = 0, w = 0;
+            for (const auto& c : q.chords)
+            {
+                float f = 0.12f;
+                if (c.type >= 0)
+                {
+                    const auto& t = theory::chordType (c.type);
+                    bool b3 = false, n3 = false, b5 = false, n7 = false, rub = false;
+                    for (int i = 0; i < t.count; ++i) { const int v = t.iv[i]; b3 |= v == 3; n3 |= v == 4; b5 |= v == 6; n7 |= v == 11; rub |= v == 13 || v == 15 || v == 20; }
+                    f = n3 ? 0.62f : b3 ? -0.55f : 0.12f;
+                    if (b3 && b5) f = -0.95f;
+                    if (n7) f += n3 ? 0.10f : -0.25f;
+                    if (rub) f -= 0.35f;
+                }
+                sum += f * (float) c.beats; w += (float) c.beats;
+            }
+            return w > 0 ? sum / w : 0.0f;
+        };
+        const float want = target[juce::jlimit (0, 11, cmood)];
+        std::vector<std::pair<float, int>> ranked;
+        for (int i : pool) ranked.push_back ({ std::abs (bright (lib[(size_t) i]) - want), i });
+        std::sort (ranked.begin(), ranked.end());
+        pick = -1;
+        const int top = juce::jmin ((int) ranked.size(), 4);
+        const int chosen = ranked[(size_t) rng.nextInt (top)].second;
+        for (size_t k = 0; k < pool.size(); ++k) if (pool[k] == chosen) pick = (int) k;
+        if (pick < 0) pick = 0;
+    }
+    const auto& p = lib[(size_t) pool[(size_t) pick]];
     model.minorKey = p.minor;
     model.name = p.name; model.note = p.note;
     model.slots.clear();

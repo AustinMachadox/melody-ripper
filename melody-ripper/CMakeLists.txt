@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Statically link the MSVC runtime so users don't need to install redistributables
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(MelodyRipper VERSION 1.3.2)
+project(MelodyRipper VERSION 1.4.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,7 +64,7 @@ target_link_libraries(MelodyRipper
 
 if(MELODY_RIPPER_TESTS)
     enable_testing()
-    foreach(tool tests preview bench film)
+    foreach(tool tests preview bench film melq)
         add_executable(${tool} tests/${tool}.cpp)
         target_link_libraries(${tool} PRIVATE MelodyRipper juce::juce_audio_utils)
     endforeach()

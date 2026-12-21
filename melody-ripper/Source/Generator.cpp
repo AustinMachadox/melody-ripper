@@ -2,6 +2,8 @@
 #include "Guitar.h"
 #include <algorithm>
 #include <cmath>
+#include <climits>
+#include <cstring>
 
 namespace
 {
@@ -124,7 +126,71 @@ const Player& playerFor (int instrument)
 }
 }
 
-void generateMelody (const GenSettings& given, Clip& clip)
+// How each family of music wants its melody to behave. The hip-hop family keeps to short loops that sit still, with room to breathe;
+// everything else is freer. Loop: the idea repeats as a hook. Span: the widest the tune strays, in semitones, when the range is two octaves.
+namespace
+{
+struct Style { const char* name; float sparse; int span; bool loop; float momentum; float lay; bool penta, call, run; };
+// sparse: how much of the genre's rhythm is used. span: the widest the tune strays. loop: one idea, repeated as a hook. lay: how far behind the beat it sits, in beats.
+// penta: keep to the five-note scale (no 2nd or flat 6th in minor, no 4th or 7th in major) unless a chord needs them. call: a phrase, a gap, an answer. run: a quick run into the end of a phrase.
+const Style& styleFor (const char* genre)
+{
+    static const Style table[] = {
+        //  name            sparse span loop  mom   lay   penta call  run
+        { "Pop",            0.78f, 14, true,  0.30f, 0.00f, false, false, false },
+        { "Hip hop",        0.70f, 10, true,  0.35f, 0.03f, true,  false, false },
+        { "Trap",           0.60f,  9, true,  0.35f, 0.00f, true,  false, false },
+        { "R&B",            0.70f, 14, false, 0.35f, 0.04f, false, false, true  },
+        { "Reggaeton",      0.80f, 11, true,  0.30f, 0.00f, true,  false, false },
+        { "Lo-fi",          0.66f, 10, true,  0.30f, 0.05f, true,  false, false },
+        { "EDM",            0.66f, 14, true,  0.30f, 0.00f, false, false, false },
+        { "Afrobeats",      0.78f, 12, true,  0.30f, 0.02f, true,  true,  false },
+        { "Drill",          0.64f, 10, true,  0.35f, 0.00f, true,  false, false },
+        { "Boom bap",       0.74f, 11, true,  0.30f, 0.04f, true,  false, false },
+        { "Plugg",          0.70f, 10, true,  0.35f, 0.00f, true,  false, false },
+        { "Jersey club",    0.82f, 10, true,  0.30f, 0.00f, false, false, false },
+        { "House",          0.78f, 12, true,  0.30f, 0.00f, false, false, false },
+        { "Synthwave",      0.80f, 12, true,  0.30f, 0.00f, false, false, false },
+        { "Neo-soul",       0.64f, 14, false, 0.35f, 0.06f, false, false, true  },
+        { "Gospel",         0.84f, 14, false, 0.30f, 0.02f, true,  true,  true  },
+        { "Jazz",           0.90f, 0,  false, 0.30f, 0.02f, false, false, false },
+        { "Blues",          0.70f, 14, false, 0.30f, 0.03f, true,  true,  false },
+        { "Rock",           0.82f, 12, true,  0.30f, 0.00f, true,  false, false },
+        { "Country",        0.88f, 14, false, 0.30f, 0.00f, true,  false, false },
+        { "Latin pop",      0.80f, 13, true,  0.30f, 0.00f, false, false, false },
+        { "Dancehall",      0.78f, 11, true,  0.30f, 0.00f, true,  false, false },
+        { "Cinematic",      0.80f, 14, false, 0.40f, 0.00f, false, false, false } };
+    static const Style open { "", 0.88f, 0, false, 0.30f, 0.0f, false, false, false };
+    for (const auto& t : table) if (std::strcmp (t.name, genre) == 0) return t;
+    return open;
+}
+}
+
+// What each mood does to the tune itself, on top of how busy it is: which way it leans, how much it breathes, whether each phrase sighs down or lifts at its end.
+// arc: -1 any, 0 an arch, 1 a climb, 2 a fall, 3 level. up: a push towards rising notes. keep: a push towards keeping on in the same direction.
+namespace
+{
+struct MoodShape { float sparse, up, keep; int arc; int end; };        // end: -1 each phrase sighs down, 0 free, 1 each phrase lifts
+const MoodShape& moodShape (int mood)
+{
+    static const MoodShape m[] = {
+        { 1.00f,  0.00f, 0.00f, -1,  0 },     // natural
+        { 1.05f,  0.12f, 0.00f,  1,  1 },     // happy: bright, climbing
+        { 0.92f, -0.02f, 0.10f, -1, -1 },     // soulful: loose, leaning, sighing
+        { 0.95f,  0.00f, 0.00f,  0,  0 },     // dramatic: one big arch
+        { 0.78f,  0.02f, 0.15f,  3, -1 },     // dreamy: level, floating
+        { 0.82f, -0.16f, 0.10f,  2, -1 },     // dark: low, falling, heavy
+        { 0.95f,  0.14f, 0.05f,  1,  1 },     // hopeful: rising, lifting
+        { 1.10f,  0.04f, -0.05f, -1, 0 },     // playful: bouncing
+        { 0.72f,  0.00f, 0.15f,  3, -1 },     // calm: level, few notes
+        { 1.00f, -0.06f, -0.10f, -1, 0 },     // tense: restless
+        { 0.88f, -0.06f, 0.10f,  2, -1 },     // nostalgic: familiar, gently falling
+        { 0.90f,  0.10f, 0.15f,  1,  1 } };   // epic: broad and rising
+    return m[juce::jlimit (0, 11, mood)];
+}
+}
+
+static void generateMelodyOnce (const GenSettings& given, Clip& clip)
 {
     clip.numMelody = 0;
     if (clip.numProg == 0) return;
@@ -141,12 +207,28 @@ void generateMelody (const GenSettings& given, Clip& clip)
 
     const auto& gs = genres();
     const Genre& g = gs[(size_t) juce::jlimit (0, (int) gs.size() - 1, s.genre)];
+    Style style = styleFor (g.name);
+    const MoodShape& ms = moodShape (s.mood);
+    style.sparse *= ms.sparse; style.momentum = juce::jlimit (0.0f, 0.9f, style.momentum + ms.keep);
+    if (s.spicy)                                                  // one idea in four breaks the mould: busier, wider, leapier, and not always a loop
+    {
+        style.sparse *= 1.18f; style.span = style.span > 0 ? style.span * 4 / 3 : 0; style.momentum *= 0.6f;
+        if (juce::Random (s.seed + 11).nextFloat() < 0.5f) style.loop = false;
+        s.leap = juce::jmin (1.0f, s.leap + 0.15f);
+    }
     const Dice dice { (juce::uint64) s.seed * 1000003ULL + (juce::uint64) s.genre * 7919ULL + 17ULL };
     int low = juce::jlimit (0, 108, 12 * s.lowOct), high = juce::jmin (127, low + 12 * s.range);
     if (s.instrument > 0)       // keep to the instrument's own span, as close to the chosen octave as it allows
     {
         low = juce::jlimit (player.lo, player.hi - 12, low);
         high = juce::jlimit (low + 12, player.hi, juce::jmax (low + 12, high));
+    }
+    if (style.span > 0)          // loops stay close to home: a hook that wanders over two octaves is not a loop
+    {
+        const int total = juce::jmax (7, (style.span * (s.range + 1)) / 3), centre = (low + high) / 2;
+        const int lo2 = juce::jmax (low, centre - total / 2), hi2 = juce::jmin (high, lo2 + total);
+        low = lo2; high = hi2;
+        if (s.leap > 0.15f) s.leap = juce::jmax (0.15f, s.leap * 0.6f);
     }
     const double clipEnd = clip.beats;
     const int bars = juce::jlimit (1, 16, (int) std::ceil (clipEnd / 4.0 - 1e-6));
@@ -161,13 +243,16 @@ void generateMelody (const GenSettings& given, Clip& clip)
 
     // ---- form: which musical idea each bar uses. Letters repeat, so the tune has a hook.
     static const int forms[6][4] = { { 0, 1, 0, 2 }, { 0, 0, 1, 2 }, { 0, 0, 0, 1 }, { 0, 1, 0, 1 }, { 0, 1, 2, 1 }, { 0, 0, 1, 0 } };
-    const int* form = forms[juce::jlimit (0, 5, (int) (dice (900, 0, 0) * 6.0f))];
-    const int arc = (int) (dice (901, 0, 0) * 3.999f);            // shape of the whole phrase
+    static const int loopForms[4][4] = { { 0, 1, 0, 1 }, { 0, 0, 0, 1 }, { 0, 0, 1, 0 }, { 0, 1, 0, 2 } };
+    const int* form = style.loop ? loopForms[juce::jlimit (0, 3, (int) (dice (900, 0, 0) * 4.0f))] : forms[juce::jlimit (0, 5, (int) (dice (900, 0, 0) * 6.0f))];
+    const int arc = ms.arc >= 0 && dice (901, 1, 0) < 0.8f ? ms.arc : (int) (dice (901, 0, 0) * 3.999f);            // shape of the whole phrase: the mood usually decides it
 
     struct Onset { double t; int pitch, vel; bool tail; };
     std::array<Onset, maxMelody> ons;
     int n = 0;
     std::array<int, 24> motifAnchor; motifAnchor.fill (-1);
+    std::array<std::array<int, 20>, 24> motifMove; for (auto& m : motifMove) m.fill (INT_MIN);      // how each motif moves, step by step, so a repeat is the same tune and not a cousin
+    int lastDir = 0;
 
     Avail av;
     int lastPitch = -1, idx = 0;
@@ -176,7 +261,7 @@ void generateMelody (const GenSettings& given, Clip& clip)
     for (int bar = 0; bar < bars; ++bar)
     {
         const double barStart = bar * 4.0;
-        const bool fresh = dice (902, bar, 0) > s.repeat && bar > 0;
+        const bool fresh = dice (902, bar, 0) > (style.loop ? juce::jmax (s.repeat, 0.93f) : s.repeat) && bar > 0;
         const int motif = fresh ? 4 + bar : form[bar % 4];
         const bool phraseEnd = (bar % 4 == 3) || bar == bars - 1;
 
@@ -205,8 +290,9 @@ void generateMelody (const GenSettings& given, Clip& clip)
                 continue;
             }
             const float w = g.rhythm[(size_t) st];
-            const float p = w <= 0.0f ? juce::jmax (0.0f, s.density - 0.8f) * 1.2f : w * factor + juce::jmax (0.0f, s.density - 0.7f) * 0.8f;
+            const float p = style.sparse * (w <= 0.0f ? juce::jmax (0.0f, s.density - 0.8f) * 1.2f : w * factor + juce::jmax (0.0f, s.density - 0.7f) * 0.8f);
             bool on = dice (1 + motif, st, 0) < p && st < breathe;
+            if (style.call && ((bar % 2 == 0 && st >= 10) || (bar % 2 == 1 && st < 4))) on = false;      // a phrase, a gap, the answer
             if (bar == 0 && st == 0) on = true;
             if (! on) continue;
             hits[(size_t) nh++] = place (st);
@@ -276,8 +362,9 @@ void generateMelody (const GenSettings& given, Clip& clip)
                 const float x = (float) hit.pos / 4.0f;
                 float up = shape == 0 ? 0.78f : shape == 1 ? 0.22f : shape == 2 ? (x < 0.5f ? 0.8f : 0.2f) : (x < 0.5f ? 0.2f : 0.8f);
                 const float off = (float) (idx - centre) / (float) juce::jmax (1, av.count);
-                up = juce::jlimit (0.04f, 0.96f, up - off * 1.5f);
+                up = juce::jlimit (0.04f, 0.96f, up - off * 1.5f + ms.up);
                 int dir = dice (1 + motif, hit.id, 1) < up ? 1 : -1;
+                if (lastDir != 0 && dice (911, bar * 32 + hit.id, 0) < style.momentum) dir = lastDir;      // lines keep going the way they were going
 
                 // After a jump, melodies want to fill the gap back in.
                 const int prev2 = n >= 2 ? ons[(size_t) (n - 2)].pitch : lastPitch;
@@ -290,14 +377,45 @@ void generateMelody (const GenSettings& given, Clip& clip)
                 if (r < stay)                                move = 0;
                 else if (! leapt && r < stay + s.leap * 0.85f) move = dir * (2 + (int) (dice (1 + motif, hit.id, 3) * 2.99f));
                 if (hit.id >= 40 && move == 0)               move = dir;
+                const int before = idx, key = hit.id >= 40 ? 16 + juce::jmin (3, hit.id - 40) : hit.id;
+                int& memo = motifMove[(size_t) juce::jmin (23, motif)][(size_t) juce::jlimit (0, 19, key)];
+                if (memo != INT_MIN)                          // the idea has been played already: play it again, with a twist on the last note now and then
+                {
+                    move = memo;
+                    if (h == nh - 1 && dice (912, bar, 0) < (style.loop ? 0.55f : 0.35f)) move += dice (913, bar, 0) < 0.5f ? 1 : -1;
+                }
                 int ni = idx + move;
                 if (ni < 0 || ni >= av.count) ni = idx - move;
                 idx = juce::jlimit (0, av.count - 1, ni);
+                if (memo == INT_MIN) memo = idx - before;
 
                 if (hit.strong || longNote)
                 {
                     const int k = av.nearestChord (idx, 2, dir);
                     if (k >= 0) idx = k;
+                }
+            }
+
+            // each phrase ends the way the mood ends it: a sigh down a step, or a lift up one
+            if (ms.end != 0 && h == nh - 1 && phraseEnd && bar != bars - 1 && dice (922, bar, 0) < 0.6f)
+            {
+                const int j = idx + (ms.end < 0 ? -1 : 1);
+                if (j >= 0 && j < av.count) idx = j;
+            }
+
+            // five-note scales keep a tune plain: a passing 2nd or flat 6th is moved to its neighbour unless the chord holds it
+            if (style.penta && ! av.chord[(size_t) idx] && dice (921, bar, hit.id) < 0.85f)
+            {
+                const bool minor = ((s.scaleMask >> 3) & 1) != 0;
+                auto odd = [&] (int i) { const int rel = ((av.note[(size_t) i] - s.key) % 12 + 12) % 12; return minor ? (rel == 2 || rel == 8) : (rel == 5 || rel == 11); };
+                if (odd (idx))
+                {
+                    const int first = lastDir >= 0 ? 1 : -1;
+                    for (int d : { first, -first })
+                    {
+                        const int j = idx + d;
+                        if (j >= 0 && j < av.count && ! odd (j)) { idx = j; break; }
+                    }
                 }
             }
 
@@ -317,9 +435,10 @@ void generateMelody (const GenSettings& given, Clip& clip)
 
             int vel = hit.strong ? 106 : (hit.id % 4 == 0 && hit.id < 16 ? 96 : 84);
             vel += (int) std::lround ((dice (908, bar, hit.id) - 0.5f) * (4.0f + 34.0f * s.human));
-            const double late = (dice (909, bar, hit.id) - 0.5) * 0.07 * s.human;
+            const double late = (dice (909, bar, hit.id) - 0.5) * 0.07 * s.human + (hit.id >= 40 ? 0.0 : style.lay);
 
             ons[(size_t) n++] = { juce::jmax (0.0, t + late), av.note[(size_t) idx], juce::jlimit (20, 127, vel), h == nh - 1 };
+            if (lastPitch >= 0 && av.note[(size_t) idx] != lastPitch) lastDir = av.note[(size_t) idx] > lastPitch ? 1 : -1;
             lastPitch = av.note[(size_t) idx];
         }
     }
@@ -328,6 +447,20 @@ void generateMelody (const GenSettings& given, Clip& clip)
     {
         const auto& o = ons[(size_t) i];
         const double gap = juce::jmax (0.06, (i + 1 < n ? ons[(size_t) (i + 1)].t : clipEnd) - o.t);
+        if (style.run && o.tail && gap >= 1.5 && (((int) (o.t / 4.0 + 0.01)) % 4 == 3 || i == n - 1) && dice (952, i, 0) < 0.5f && o.t >= 1.0 && clip.numMelody > 0 && clip.numMelody + 3 < maxMelody)
+        {
+            // a quick run down into the last note of the phrase, the way a singer lets a word turn at the end of a line
+            const int sc = theory::rotateMask (s.scaleMask, s.key);
+            auto next = [&] (int p) { for (int q = p + 1; q <= p + 3; ++q) if ((sc >> (q % 12)) & 1) return q; return p; };
+            const int u1 = next (o.pitch), u2 = next (u1);
+            auto& prevN = clip.melody[(size_t) clip.numMelody - 1];
+            if (u1 != o.pitch && u2 != u1 && u2 <= high && prevN.start < o.t - 0.75)
+            {
+                prevN.length = juce::jmin (prevN.length, o.t - 0.5 - prevN.start);
+                Note a; a.pitch = u2; a.start = o.t - 0.5;  a.length = 0.25; a.velocity = juce::jmax (20, o.vel - 14); clip.melody[(size_t) clip.numMelody++] = a;
+                Note b; b.pitch = u1; b.start = o.t - 0.25; b.length = 0.25; b.velocity = juce::jmax (20, o.vel - 8);  clip.melody[(size_t) clip.numMelody++] = b;
+            }
+        }
         Note nt;
         nt.pitch = o.pitch;
         nt.start = o.t;
@@ -357,6 +490,84 @@ void generateMelody (const GenSettings& given, Clip& clip)
         }
     }
     std::stable_sort (clip.melody.begin(), clip.melody.begin() + clip.numMelody, [] (const Note& a, const Note& b) { return a.start < b.start; });
+}
+
+// ---- choosing the best of several tunes
+// A melody is written several times with different dice and the one that sounds most like a tune is kept: mostly small steps,
+// leaps that come back, one high point, a hook that comes round again, a calm ending. It is a judge, not a rule, so spins still differ.
+namespace
+{
+float judgeMelody (const Clip& c, const GenSettings& s, const Style& st)
+{
+    const int n = c.numMelody;
+    if (n < 3) return -1e6f;
+    const int bars = juce::jmax (1, (int) std::ceil (c.beats / 4.0 - 1e-6));
+    float sc = 0.0f;
+    int moves = 0, steps = 0, leaps = 0, big = 0, tri = 0, turns = 0, prevDir = 0, runs = 0, run = 1, lo = 999, hi = 0, top = 0;
+    std::vector<std::vector<int>> rhy ((size_t) bars), con ((size_t) bars);
+    for (int i = 0; i < n; ++i)
+    {
+        const auto& x = c.melody[(size_t) i];
+        lo = juce::jmin (lo, x.pitch); hi = juce::jmax (hi, x.pitch);
+        const int b = juce::jmin (bars - 1, (int) (x.start / 4.0));
+        rhy[(size_t) b].push_back ((int) std::lround ((x.start - b * 4.0) * 4.0));
+        if (i == 0) continue;
+        const int d = x.pitch - c.melody[(size_t) i - 1].pitch, a = std::abs (d);
+        ++moves; steps += (a > 0 && a <= 2); leaps += (a >= 5); big += (a >= 9); tri += (a == 6);
+        con[(size_t) b].push_back (d);
+        if (a == 0) { if (++run == 4) ++runs; } else run = 1;
+        const int dir = d > 0 ? 1 : d < 0 ? -1 : 0;
+        if (dir) { if (prevDir && dir != prevDir) ++turns; prevDir = dir; }
+    }
+    for (int i = 0; i < n; ++i) top += c.melody[(size_t) i].pitch == hi;
+    const float m = (float) juce::jmax (1, moves);
+    sc += 4.0f * juce::jmin ((float) steps / m, 0.55f);
+    sc -= 7.0f * juce::jmax (0.0f, (float) leaps / m - (st.loop ? 0.10f : 0.17f));
+    sc -= 9.0f * (float) big / m + 6.0f * (float) tri / m;
+    sc -= 6.0f * juce::jmax (0.0f, (float) turns / m - (st.loop ? 0.30f : 0.38f));
+    sc -= 1.0f * (float) runs;
+    int same = 0, sameCon = 0, compared = 0;
+    for (int b = 1; b < bars; ++b)
+        for (int a = 0; a < b; ++a)
+            if (rhy[(size_t) a] == rhy[(size_t) b]) { ++same; sameCon += con[(size_t) a] == con[(size_t) b]; break; }
+    for (int b = 1; b < bars; ++b) ++compared;
+    const float simR = compared ? (float) same / (float) compared : 0.0f, simC = compared ? (float) sameCon / (float) compared : 0.0f;
+    sc += (st.loop ? 5.0f : 2.5f) * simR + (st.loop ? 4.0f : 2.0f) * simC;
+    if (st.span > 0) sc -= 0.6f * (float) juce::jmax (0, (hi - lo) - (st.span * (s.range + 1)) / 3 - 2);
+    else             sc -= 0.3f * (float) juce::jmax (0, (hi - lo) - 12 * s.range + 2);
+    sc += top <= 2 ? 1.5f : 0.0f;
+    const float per = (float) n / (float) bars;
+    if (per < 1.8f) sc -= 3.0f * (1.8f - per);
+    if (per > 10.0f) sc -= 1.0f * (per - 10.0f);
+    // the ending: home if it can be, and a tune that begins on a chord tone
+    const auto& last = c.melody[(size_t) n - 1];
+    int k = c.numProg - 1; while (k > 0 && c.prog[(size_t) k].start > last.start + 0.1) --k;
+    sc += (last.pitch % 12 == s.key % 12) ? 2.0f : (last.pitch % 12 == c.prog[(size_t) juce::jmax (0, k)].root % 12) ? 1.0f : 0.0f;
+    return sc;
+}
+}
+
+void generateMelody (const GenSettings& given, Clip& clip)
+{
+    const auto& gs = genres();
+    const Style& st0 = styleFor (gs[(size_t) juce::jlimit (0, (int) gs.size() - 1, given.genre)].name);
+    // About one spin in four is a wild card: still in the key and over the chords, but looser and more surprising. The other three stay on the well-trodden road.
+    const bool spicy = (((unsigned) given.seed * 2654435761u) >> 20) % 4 == 3;
+    const Style st = spicy ? styleFor ("") : st0;
+    constexpr int tries = 16;
+    std::array<float, tries> score {};
+    for (int k = 0; k < tries; ++k)
+    {
+        GenSettings s = given; s.seed = given.seed + k * 7919; s.spicy = spicy;
+        generateMelodyOnce (s, clip);
+        score[(size_t) k] = judgeMelody (clip, given, st) + 0.15f * (float) ((k * 37 + given.seed) % 5);        // a little luck, so the first is not always the winner
+    }
+    std::array<int, tries> order; for (int k = 0; k < tries; ++k) order[(size_t) k] = k;
+    std::sort (order.begin(), order.end(), [&] (int a, int b) { return score[(size_t) a] > score[(size_t) b]; });
+    const int top = spicy ? 4 : 1;                                   // a wild card is any of the better ones, not only the best
+    const int pick = order[(size_t) ((((unsigned) given.seed * 40503u) >> 8) % (unsigned) top)];
+    GenSettings s = given; s.seed = given.seed + pick * 7919; s.spicy = spicy;
+    generateMelodyOnce (s, clip);
 }
 
 // ===================================================================== chords
@@ -662,6 +873,7 @@ void applyMood (GenSettings& s, int mood)
     };
     const M& x = m[juce::jlimit (0, (int) (sizeof (m) / sizeof (m[0])) - 1, mood)];
     auto add = [] (float& v, float d) { v = juce::jlimit (0.0f, 1.0f, v + d); };
-    add (s.density, x.dens); add (s.leap, x.leap); add (s.gate, x.gate); add (s.swing, x.swing); add (s.human, x.human); add (s.repeat, x.repeat);
+    const float k = 1.5f;                                   // a mood has to be heard, not just measured
+    add (s.density, x.dens * k); add (s.leap, x.leap * k); add (s.gate, x.gate * k); add (s.swing, x.swing); add (s.human, x.human); add (s.repeat, x.repeat * k);
     s.lowOct = juce::jlimit (2, 7, s.lowOct + x.octShift);
 }

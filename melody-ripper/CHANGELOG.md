@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0
+
+- Melodies, all 24 genres: each genre now has its own character (researched). The hip-hop family writes short repeating loops that sit still and leave room; R&B and Neo-soul sit behind the beat and run into the end of a phrase; Blues and Afrobeats play a phrase, leave a gap, then answer; Rock, Country, Blues, Trap and others keep to five-note scales; EDM and House keep simple hooks.
+- Every spin writes 16 versions of the melody and keeps the one that sounds most like a tune. About one spin in four is a wild card: looser and more surprising.
+- Melody moods now shape the tune itself: Dark sits lower and falls, Happy and Hopeful climb and lift, Dreamy and Calm float with few notes, Nostalgic sighs down at the end of each phrase.
+- Chord mood now also steers which chord progression is picked.
+- Spin bass picks a different bass rhythm each time and walks the scale between chord notes.
+- Essentials: a Notes dropdown (Very few to Packed) in the melody box.
+- Each Tweak tab (Chords, Melody, Bass) has its own Reset to default button.
+- The piano roll no longer jumps to orange while the window colour follows the music.
+
 ## 1.3.2
 
 - The ESSENTIALS / STUDIO switch is now a slide switch in the window colour.

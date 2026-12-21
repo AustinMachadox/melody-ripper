@@ -118,6 +118,19 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     numPick (cRate, "Speed", "rate", { "1/4", "1/8", "1/8 triplets", "1/16" }, 0, "Speed of the pattern. For strums, how fast the hand moves");
     numPick (bassOct, "Octave", "bassoct", { "Lower", "Normal", "Higher" }, 0, "Move the bass down or up an octave");
     numPick (melRange, "Range", "range", { "1 octave", "2 octaves", "3 octaves" }, 1, "How many octaves the melody wanders over");
+    {   // how many notes the melody plays, as words: the density knob, in five steps
+        static const char* words[] = { "Very few", "A few", "Balanced", "Busy", "Packed" }; static const int at[] = { 15, 32, 50, 68, 88 };
+        auto nearest = [this] { const int d = proc.param ("density"); int b = 0; for (int i = 1; i < 5; ++i) if (std::abs (at[i] - d) < std::abs (at[b] - d)) b = i; return b; };
+        melNotes.caption = "Notes"; melNotes.size = 15; melNotes.help = "How many notes the melody plays. Few leaves room to breathe, Packed fills every gap";
+        melNotes.value = [nearest] { return juce::String (words[nearest()]); };
+        melNotes.onOpen = [this, nearest]
+        {
+            juce::PopupMenu m; for (int i = 0; i < 5; ++i) m.addItem (i + 1, words[i], true, i == nearest());
+            const juce::Component::SafePointer<juce::Component> safe (&ed);
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&melNotes).withParentComponent (&ed), [this, safe] (int r)
+            { if (safe == nullptr || r == 0) return; proc.pushUndo(); proc.setParam ("density", (float) at[r - 1]); proc.regenerateIfNeeded(); melNotes.repaint(); });
+        };
+    }
     rich.caption = "Chords"; rich.value = name ("richness"); rich.onStep = stepper ("richness"); rich.onOpen = [this] { ed.menuFor (rich, "richness"); };
     rich.help = "How many notes are stacked in each chord";
     play.icon = Dome::Icon::Play; play.radius = 60; play.colour = quietMetal; play.help = "Play the loop. It also follows your DAW";
@@ -177,6 +190,17 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     colour.help = "Let the colour follow the music, or fix it";
     resetKnobs.label = "Reset knobs"; resetKnobs.quiet = true; resetKnobs.margin = 4;
     resetKnobs.help = "Put every knob back to where it started. Double-click a single knob to reset just that one";
+    resetPart.label = "Reset to default"; resetPart.quiet = true; resetPart.margin = 4;
+    resetPart.help = "Put this part's knobs and sound choices back to how they started. The other parts are left alone";
+    resetPart.onClick = [this]
+    {
+        proc.pushUndo();
+        for (auto& k : tk) if (k.second->isVisible()) k.second->reset();
+        static const std::vector<const char*> ids[3] = { { "sound", "chordmood", "strum", "chuman", "chordvol" }, { "melsound", "mood", "instrument", "melvol" }, { "basssound", "bassdrive", "basstreble", "bassoct", "bassvol" } };
+        for (auto* id : ids[juce::jlimit (0, 2, tweak.tab)])
+            if (auto* p = proc.apvts.getParameter (id)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); }
+        proc.regenerateIfNeeded(); ed.seen = -1; repaint();
+    };
     resetKnobs.onClick = [this] { proc.pushUndo(); for (auto* m : { &mk, &tk }) for (auto& k : *m) k.second->reset(); proc.regenerateIfNeeded(); ed.seen = -1; };
     colourLevel.caption = "How much colour"; colourLevel.value = name ("colourlevel"); colourLevel.onStep = stepper ("colourlevel"); colourLevel.onOpen = [this] { ed.menuFor (colourLevel, "colourlevel"); };
     colourLevel.help = "Full colour paints the whole window. Balanced keeps the colour for the notes and buttons. Minimal and None go greyer";
@@ -191,8 +215,8 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
 
     for (auto* c : std::initializer_list<juce::Component*> { &genre, &key, &scale, &undo, &redo, &help, &tweakBtn, &reels, &roll, &speed, &rich, &chordSnd, &play, &hear, &spin, &ticket,
                                                              &newMelody, &clear, &keep, &zoomOut, &zoomIn, &zoomFit, &copyBars, &pasteBars, &selectBars, &rhythm, &spinMel, &spinChord, &spinBass, &tiles, &viewMode, &melSound, &newChords, &song, &minus, &plus,
-                                                             &bassSound, &bassFeel, &mSource, &mLength, &mVoicing, &melInstr, &mood, &cMood, &cRate, &bassOct, &melRange }) addAndMakeVisible (*c);
-    for (auto* c : std::initializer_list<juce::Component*> { &tabs, &source, &length, &voicing, &tChordSnd, &tInstr, &tMood, &tMelSound, &tBassSound, &tBassFeel, &colour, &colourLevel, &genreColour, &rollColour, &resetKnobs, &bass, &done }) tweak.addAndMakeVisible (*c);
+                                                             &bassSound, &bassFeel, &mSource, &mLength, &mVoicing, &melInstr, &mood, &cMood, &cRate, &bassOct, &melRange, &melNotes }) addAndMakeVisible (*c);
+    for (auto* c : std::initializer_list<juce::Component*> { &tabs, &source, &length, &voicing, &tChordSnd, &tInstr, &tMood, &tMelSound, &tBassSound, &tBassFeel, &colour, &colourLevel, &genreColour, &rollColour, &resetKnobs, &resetPart, &bass, &done }) tweak.addAndMakeVisible (*c);
     tiles.setVisible (false);
     addChildComponent (tweak);
     addChildComponent (fader);
@@ -276,7 +300,7 @@ void MelodyRipperEditor::Stage::placeTweak()
     tabs.setBounds (28, 8, 560, 46);
     std::set<Knob*> used;
     std::vector<Field*> fields { &source, &length, &voicing, &tChordSnd, &tInstr, &tMood, &tMelSound, &tBassSound, &tBassFeel, &colour, &colourLevel, &genreColour, &rollColour };
-    std::vector<juce::Component*> others { &bass, &resetKnobs };
+    std::vector<juce::Component*> others { &bass, &resetKnobs, &resetPart };
     for (auto* f : fields) f->setVisible (false);
     for (auto* o : others) o->setVisible (false);
 
@@ -335,6 +359,7 @@ void MelodyRipperEditor::Stage::placeTweak()
         resetKnobs.setBounds (480, top + ch + 62, 180, 44); resetKnobs.setVisible (true);
     }
     for (auto& k : tk) if (used.count (k.second.get()) == 0) k.second->setVisible (false);
+    if (t < 3) { resetPart.setBounds (944, 548, 180, 44); resetPart.setVisible (true); }
 }
 
 // The front: three panels under the rolls, one for each part that is on
@@ -361,7 +386,7 @@ void MelodyRipperEditor::Stage::placeDock()
     std::set<Knob*> used;
     for (auto* d : { &spinMel, &spinChord, &spinBass }) { d->diceOnly = false; d->fun = false; }
     rhythm.caption = "Chord rhythm";
-    for (auto* f : { &cMood, &cRate, &bassOct, &melRange }) f->setVisible (false);
+    for (auto* f : { &cMood, &cRate, &bassOct, &melRange, &melNotes }) f->setVisible (false);
     std::vector<juce::Component*> every { &melInstr, &mood, &melSound, &rhythm, &rich, &chordSnd, &mSource, &mLength, &mVoicing, &bassSound, &bassFeel, &spinMel, &spinChord, &spinBass };
     for (auto* c : every) c->setVisible (false);
 
@@ -454,12 +479,12 @@ void MelodyRipperEditor::Stage::placeSimple()
     for (auto* c : std::initializer_list<juce::Component*> { &melInstr, &mood, &melSound, &rhythm, &rich, &chordSnd, &mSource, &mLength, &mVoicing, &bassSound, &bassFeel, &spinMel, &spinChord, &spinBass }) c->setVisible (false);
     auto place = [] (juce::Component& c, int x, int y, int w, int h) { c.setBounds (x, y, w, h); c.setVisible (true); };
     song.setBounds (566, 660, 204, 40);
-    for (auto* f : { &cMood, &cRate, &bassOct, &melRange }) f->setVisible (false);
+    for (auto* f : { &cMood, &cRate, &bassOct, &melRange, &melNotes }) f->setVisible (false);
     rhythm.caption = "Style";
     // a box for each part that is on, with its dropdowns inside: 3 for the melody, 4 for the chords, 2 for the bass
     struct G { int part; std::vector<juce::Component*> items; };
     std::vector<G> gs;
-    if (mel)   gs.push_back ({ Parts::Melody, { &melInstr, &mood, &melRange } });
+    if (mel)   gs.push_back ({ Parts::Melody, { &melInstr, &mood, &melNotes, &melRange } });
     if (chords) gs.push_back ({ Parts::Chords, { &cMood, &cRate, &rich, &rhythm } });
     if (bassOn) gs.push_back ({ Parts::Bass, { &bassFeel, &bassOct } });
     int sum = 0; for (auto& q : gs) sum += (int) q.items.size();
@@ -665,7 +690,7 @@ void MelodyRipperEditor::sync()
     stage.spin.sub = on == Parts::Melody ? "New melody" : tune ? "Chords + melody" : proc.hearsMelody() && view.clip.numMelody > 0 ? "Chords, same tune" : "New chords";
     static const char* rips[] = { "", "Rip chords", "Rip melody", "Rip both", "Rip bass", "Rip both", "Rip both", "Rip all" };
     stage.ticket.label = rips[on & 7];
-    for (auto* c : std::initializer_list<juce::Component*> { &stage.genre, &stage.key, &stage.scale, &stage.song, &stage.keep, &stage.rich, &stage.chordSnd, &stage.melSound, &stage.bassSound, &stage.bassFeel, &stage.cMood, &stage.cRate, &stage.bassOct, &stage.melRange, &stage.spin, &stage.ticket,
+    for (auto* c : std::initializer_list<juce::Component*> { &stage.genre, &stage.key, &stage.scale, &stage.song, &stage.keep, &stage.rich, &stage.chordSnd, &stage.melSound, &stage.bassSound, &stage.bassFeel, &stage.cMood, &stage.cRate, &stage.bassOct, &stage.melRange, &stage.melNotes, &stage.spin, &stage.ticket,
                                                              &stage.tiles, &stage.source, &stage.length, &stage.colour, &stage.bass }) c->repaint();
 }
 
@@ -727,7 +752,8 @@ void MelodyRipperEditor::followMood (float dt)
     else if (rc == 0)                                    // a partner that sits well with the window: warm gets blue, blue gets copper, purple gets teal
     {
         float hh, ss, bb; colours.hi.getHSB (hh, ss, bb);
-        const int pi = ss < 0.12f ? 0 : (hh < 0.11f || hh >= 0.93f) ? 0 : hh < 0.45f ? 1 : hh < 0.62f ? 4 : 7;
+        int pi = ss < 0.12f ? 0 : (hh < 0.11f || hh >= 0.93f) ? 0 : hh < 0.45f ? 1 : hh < 0.62f ? 4 : 7;
+        if (theme == 9) pi = 7;                          // when the window drifts with the music, the notes keep one steady partner instead of jumping about
         stage.roll.setOwnColours (true, tinted (finishes()[(size_t) pi], level));
     }
     else stage.roll.setOwnColours (true, tinted (finishes()[(size_t) juce::jlimit (0, 8, rc - 2)], level));
