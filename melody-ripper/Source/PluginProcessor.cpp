@@ -641,6 +641,14 @@ void MelodyRipperProcessor::setGenre (int i)
     setParam ("range", (float) g.range);
     setParam ("richness", (float) g.richness);
     setParam ("chordstyle", (float) g.chordStyle);
+    // the sounds that suit the genre: { chords, melody } as built-in sound numbers (melody 0 = same as the chords). Experimental leaves yours alone
+    static constexpr int fit[][2] = { { 5, 0 }, { 1, 0 }, { 6, 3 }, { 1, 0 }, { 6, 12 }, { 1, 0 }, { 6, 15 }, { 1, 2 }, { 5, 3 }, { 1, 0 }, { 6, 3 }, { 6, 7 },
+                                      { 5, 17 }, { 6, 7 }, { 1, 0 }, { 5, 17 }, { 5, 0 }, { 5, 0 }, { 14, 0 }, { 13, 0 }, { 12, 0 }, { 6, 2 }, { 18, 5 }, { 0, 0 } };
+    if (i >= 0 && i < (int) (sizeof (fit) / sizeof (fit[0])) && fit[i][0] != 0)
+    {
+        setParam ("sound", (float) fit[i][0]);
+        setParam ("melsound", (float) (fit[i][1] == 0 ? 0 : fit[i][1] + 1));
+    }
     pickProgression();
     rebuild (true);
     syncSigs();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.4
+
+- Picking a genre now also picks chord and melody sounds that suit it (for example Rhodes-style keys for Lo-fi and R&B, bells over Trap and Drill, a super saw lead for EDM, an organ lead for House and Gospel, strings for Cinematic). You can still change them afterwards. Experimental leaves your sounds alone.
+
 ## 1.5.3
 
 - Steel, electric and nylon guitars are warmer and rounder, with a little room around them.
