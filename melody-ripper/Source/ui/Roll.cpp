@@ -115,6 +115,9 @@ void Roll::computeRange (bool keepView)
     cLow = lo - 2; cHigh = hi + 2;                              // a little room to move notes into
     while (cHigh - cLow < 16) { ++cHigh; if (cHigh - cLow < 16) --cLow; }
     if (keepView) { cLow = juce::jmin (oldLow, lo); cHigh = juce::jmax (oldHigh, hi); }
+    if (single() && open (1)) { cLow = juce::jmin (cLow, lo - 9); cHigh = juce::jmax (cHigh, hi + 9); while (cHigh - cLow < 30) { ++cHigh; --cLow; } }          // a chords lane that fills the roll gets room to move around in
+    if (single() && open (2)) { bLow = juce::jmin (bLow, bl - 7); bHigh = juce::jmax (bHigh, bh + 7); while (bHigh - bLow < 26) { ++bHigh; --bLow; } }
+    cLow = juce::jmax (0, cLow); bLow = juce::jmax (0, bLow); cHigh = juce::jmin (127, cHigh); bHigh = juce::jmin (127, bHigh);
 }
 
 void Roll::update (const View& v, bool spinChords, bool spinMelody)
@@ -151,7 +154,7 @@ void Roll::setPlayhead (bool on, double b)
     const bool same = on && playing && b >= beat && b - beat < 1.0;
     const double was = beat;
     playing = on; beat = b;
-    if (on && zoomed() && (b < vStart || b > vStart + vSpan)) { vStart = std::floor (b / vSpan) * vSpan; clampView(); bedDirty = dirty = true; repaint(); return; }
+    if (on && zoomed() && (b < vStart || b > vStart + vSpan)) { animView = false; vStart = std::floor (b / vSpan) * vSpan; clampView(); bedDirty = dirty = true; repaint(); return; }
     if (! same) { repaint(); return; }
 
     // Only redraw what moved: the line itself, and notes that are still flashing or have just ended.
@@ -195,6 +198,16 @@ bool Roll::tick (float dt)
         if (there) share = want;
         bedDirty = dirty = any = true;
         if (onLayout) onLayout();
+    }
+    if (animView)
+    {
+        const double k = 1.0 - std::exp (-(double) dt * 16.0);
+        const double span = vSpan > 0.0 ? vSpan : view.clip.beats;
+        vSpan = span + (tSpan - span) * k; vStart += (tStart - vStart) * k;
+        if (std::abs (tSpan - vSpan) < 0.004 && std::abs (tStart - vStart) < 0.004) { vSpan = tSpan; vStart = tStart; animView = false; }
+        if (vSpan >= view.clip.beats - 1e-6) { vSpan = 0.0; vStart = 0.0; animView = false; }
+        else clampView();
+        bedDirty = dirty = any = true;
     }
     for (auto* r : { &rollC, &rollM }) if (*r < 1) { *r = juce::jmin (1.0f, *r + dt / 0.85f); any = dirty = true; }
     if (any) repaint();
@@ -371,6 +384,24 @@ void Roll::drawBed (juce::Graphics& g)
             litRows (g, l, i == 1 ? 0.0f : 1.0f);
             keyboard (g, l);
             g.restoreState();
+            if (single())                                                       // a lane on its own: a line for every note, stronger at each C, and finer beats
+            {
+                g.saveState(); g.reduceClipRegion (juce::Rectangle<float> ((float) gutter, l.r.getY(), w - (float) gutter, l.r.getHeight()).toNearestInt());
+                for (int p = l.low; p <= l.high + 1; ++p)
+                {
+                    g.setColour (finish().pale.withAlpha (p % 12 == 0 ? 0.20f : 0.055f));
+                    g.fillRect ((float) gutter, l.y (p) + l.row() - 0.5f, w - (float) gutter, p % 12 == 0 ? 1.3f : 1.0f);
+                }
+                const float beatW = xAt (1.0) - xAt (0.0);
+                if (beatW > 36.0f)
+                    for (double b = 0.25; b < view.clip.beats; b += 0.25)
+                    {
+                        const bool half = std::fmod (b, 0.5) < 0.01, whole = std::fmod (b, 1.0) < 0.01;
+                        if (whole || (! half && beatW < 90.0f) || xAt (b) < (float) gutter || xAt (b) > w) continue;
+                        g.setColour (finish().pale.withAlpha (half ? 0.045f : 0.028f)); g.fillRect (xAt (b) - 0.5f, l.r.getY(), 1.0f, l.r.getHeight());
+                    }
+                g.restoreState();
+            }
             for (double b = 0; b < view.clip.beats - 0.01; b += 1.0)            // bars and beats, shared by all lanes
             {
                 if (xAt (b) < (float) gutter - 0.5f || xAt (b) > w) continue;
@@ -517,6 +548,7 @@ void Roll::paint (juce::Graphics& g)
         if (bl.r.getHeight() > 24) line (bl.r.getY(), (float) getHeight());
         }
     }
+    drawScrollbar (g);
 }
 
 // ================================================================ interaction
@@ -528,6 +560,7 @@ juce::String Roll::hint() const
     if (hotLow >= 0) return "Drag to move this note, pull its end to change its length. Right-click to take it out";
     if (! ghost.isEmpty()) return ghost.getY() >= laneTop (2) ? "Click to add a bass note" : "Click to add this note to the chord";
     if (hotNote >= 0) return "Drag to move, pull the end to stretch, right-click to erase";
+    if (hotBar) return "Drag the bar to slide left and right. Scroll the mouse wheel to zoom in and out";
     if (hotHeader >= 0) return proc.focusPart.load() != 0 ? "Double-click to bring the other lanes back" : "Double-click to make this lane big and hide the others. They keep playing";
     return {};
 }
@@ -543,9 +576,7 @@ void Roll::mouseDoubleClick (const juce::MouseEvent& e)
     if (i < 0) return;
     const int bit = i == 0 ? (int) Parts::Melody : i == 1 ? (int) Parts::Chords : (int) Parts::Bass;
     proc.focusPart = proc.focusPart.load() == bit ? 0 : bit;        // the same again brings the others back
-    customFor = -1; divider = -1; bedDirty = dirty = true;
-    if (onLayout) onLayout();
-    repaint();
+    focusChanged();
 }
 int Roll::dividerAt (float y) const
 {
@@ -561,6 +592,7 @@ int Roll::dividerAt (float y) const
 void Roll::mouseMove (const juce::MouseEvent& e)
 {
     hotHeader = headerAt (e.position);
+    hotBar = barShown() && barRect().expanded (0.0f, 5.0f).contains (e.position);
     if (dividerAt (e.position.y) >= 0) { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); hotNote = hotChord = hotLow = -1; ghost = {}; repaint(); return; }
     setMouseCursor (selMode ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor);
     if (selMode) { if (! ghost.isEmpty()) { ghost = {}; hotNote = hotChord = hotLow = -1; repaint(); } setMouseCursor (juce::MouseCursor::IBeamCursor); return; }
@@ -720,6 +752,16 @@ void Roll::eraseAt (juce::Point<float> p)
 
 void Roll::mouseDown (const juce::MouseEvent& e)
 {
+    if (barShown() && barRect().expanded (0.0f, 5.0f).contains (e.position))            // the slide bar: grab the handle, or click the track to jump there
+    {
+        const auto r = barRect(); const double total = view.clip.beats, sp = vSpan > 0.0 ? vSpan : total;
+        const float tw = juce::jmax (30.0f, r.getWidth() * (float) (sp / total)), room = r.getWidth() - tw;
+        const float tx = r.getX() + (room > 0.0f && total - sp > 1e-6 ? room * (float) (vStart / (total - sp)) : 0.0f);
+        if (sp >= total - 1e-6) return;
+        if (e.position.x >= tx && e.position.x <= tx + tw) { barDrag = true; barGrab = e.position.x - tx; }
+        else { const double f = juce::jlimit (0.0, 1.0, (double) (e.position.x - tw * 0.5f - r.getX()) / juce::jmax (1.0f, room)); glideTo (f * (total - sp), sp); }
+        repaint(); return;
+    }
     if (const int d = dividerAt (e.position.y); d >= 0)           // grab the bar between two lanes to make one bigger
     {
         divider = d; custom = share; customFor = proc.shownParts(); return;
@@ -774,6 +816,13 @@ void Roll::mouseDown (const juce::MouseEvent& e)
 
 void Roll::mouseDrag (const juce::MouseEvent& e)
 {
+    if (barDrag)
+    {
+        const auto r = barRect(); const double total = view.clip.beats, sp = vSpan > 0.0 ? vSpan : total;
+        const float tw = juce::jmax (30.0f, r.getWidth() * (float) (sp / total)), room = juce::jmax (1.0f, r.getWidth() - tw);
+        animView = false; vStart = juce::jlimit (0.0, total - sp, (double) ((e.position.x - barGrab - r.getX()) / room) * (total - sp)); tStart = vStart; tSpan = sp;
+        bedDirty = dirty = true; repaint(); return;
+    }
     if (divider >= 0)
     {
         int prev = divider - 1; while (prev > 0 && ! open (prev)) --prev;
@@ -859,19 +908,28 @@ void Roll::mouseDrag (const juce::MouseEvent& e)
     }
     push();
 }
-void Roll::mouseUp (const juce::MouseEvent&) { if (divider >= 0) { divider = -1; return; } if (selDrag) { selDrag = false; return; } grabbed = -1; handAt = -1; mode = Mode::None; computeRange(); dirty = bedDirty = true; repaint(); }
+void Roll::mouseUp (const juce::MouseEvent&) { if (barDrag) { barDrag = false; repaint(); return; } if (divider >= 0) { divider = -1; return; } if (selDrag) { selDrag = false; return; } grabbed = -1; handAt = -1; mode = Mode::None; computeRange(); dirty = bedDirty = true; repaint(); }
 
 void Roll::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
-    if (e.mods.isCtrlDown() || e.mods.isCommandDown() || e.mods.isAltDown())     // zoom around the mouse
+    const bool alone = single();
+    const bool zoomKey = e.mods.isCtrlDown() || e.mods.isCommandDown();
+    const bool noteVel = e.mods.isAltDown() && hit (e.position) >= 0;
+    if ((alone && ! e.mods.isShiftDown() && ! noteVel && w.deltaX == 0.0f && w.deltaY != 0.0f) || zoomKey || (e.mods.isAltDown() && ! alone))     // zoom around the mouse
     {
-        if (e.position.x >= (float) gutter && w.deltaY != 0.0f) { const double at = beatAt (e.position.x), was = span(); zoomBy (w.deltaY > 0 ? 1.3 : 1.0 / 1.3); vStart = at - (at - (vStart)) * (span() / was); clampView(); bedDirty = dirty = true; repaint(); }
+        if (e.position.x >= (float) gutter && w.deltaY != 0.0f)
+        {
+            const double at = beatAt (e.position.x), was = span(), frac = juce::jlimit (0.0, 1.0, (at - vStart) / juce::jmax (0.001, was));
+            const double base = animView ? tSpan : was, total = view.clip.beats;
+            const double want = juce::jlimit (juce::jmin (2.0, total), total, base / std::exp (juce::jlimit (-1.0f, 1.0f, w.deltaY) * 0.55));
+            glideTo (at - frac * want, want);
+        }
         return;
     }
-    if (zoomed() && (e.mods.isShiftDown() || hit (e.position) < 0))               // slide along the clip
+    if (zoomed() && (e.mods.isShiftDown() || w.deltaX != 0.0f || hit (e.position) < 0))               // slide along the clip
     {
-        vStart -= (w.deltaX != 0.0f ? w.deltaX : w.deltaY) * span() * 0.6;
-        clampView(); bedDirty = dirty = true; repaint();
+        const double from = animView ? tStart : vStart, sp = animView ? tSpan : span();
+        glideTo (from - (w.deltaX != 0.0f ? w.deltaX : w.deltaY) * sp * 0.5, sp);
         return;
     }
     const int h = hit (e.position);
@@ -885,6 +943,27 @@ void Roll::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDeta
 }
 
 // ===================================================================== zoom and copy
+// The view moves to where it is going a little at a time, so zooming and sliding feel smooth
+void Roll::glideTo (double start, double span)
+{
+    const double total = view.clip.beats;
+    tSpan = juce::jlimit (juce::jmin (2.0, total), total, span);
+    tStart = juce::jlimit (0.0, juce::jmax (0.0, total - tSpan), start);
+    if (vSpan <= 0.0) { vSpan = total; vStart = 0.0; }
+    animView = true;
+}
+
+void Roll::drawScrollbar (juce::Graphics& g)
+{
+    if (! barShown()) return;
+    const auto r = barRect();
+    const double total = view.clip.beats, span = vSpan > 0.0 ? vSpan : total;
+    g.setColour (juce::Colours::black.withAlpha (0.30f)); g.fillRoundedRectangle (r, 4.5f);
+    const float tw = juce::jmax (30.0f, r.getWidth() * (float) (span / total)), tx = r.getX() + (r.getWidth() - tw) * (total - span > 1e-6 ? (float) (vStart / (total - span)) : 0.0f);
+    const bool all = span >= total - 1e-6;
+    g.setColour (finish().pale.withAlpha (all ? 0.16f : barDrag ? 0.75f : 0.45f)); g.fillRoundedRectangle (tx, r.getY(), tw, r.getHeight(), 4.5f);
+}
+
 void Roll::clampView()
 {
     const double total = view.clip.beats;
@@ -895,16 +974,12 @@ void Roll::clampView()
 
 void Roll::zoomBy (double factor)
 {
-    const double total = view.clip.beats, was = span();
-    const double centre = vStart + was * 0.5;
-    double want = juce::jlimit (4.0, total, was / factor);
-    vSpan = want >= total - 1e-6 ? 0.0 : want;
-    vStart = centre - span() * 0.5;
-    clampView();
-    bedDirty = dirty = true; repaint();
+    const double total = view.clip.beats, was = animView ? tSpan : span(), from = animView ? tStart : vStart;
+    const double centre = from + was * 0.5, want = juce::jlimit (juce::jmin (2.0, total), total, was / factor);
+    glideTo (centre - want * 0.5, want);
 }
 
-void Roll::zoomFit() { vSpan = 0.0; vStart = 0.0; bedDirty = dirty = true; repaint(); }
+void Roll::zoomFit() { glideTo (0.0, view.clip.beats); }
 
 bool Roll::copyBars()
 {

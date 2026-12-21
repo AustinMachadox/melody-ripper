@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.1
+
+- An expand button (corner brackets) beside each lane name makes that lane big and hides the others. They keep playing. Press again to shrink back.
+- A big lane gets a smooth mouse-wheel zoom, a slide bar along the bottom, and a line for every note row and finer beat lines.
+- The number of bars is shown in the corner beside the chords.
+- The sound menus are sorted into families (Pianos and keys, Synths, Bells, Guitars, Strings, Bass), and the new sounds now show up in them.
+- A new plugin opens on Plugg. Hip hop starts on Grand piano.
+- Keep is a padlock now.
+- The expand and Keep icons take the colour of their lane.
+
 ## 1.6.0
 
 - Heart button: save the melody you are hearing, and right-click it to bring a saved one back. Saved melodies live in the project.

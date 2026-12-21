@@ -43,13 +43,14 @@ public:
 
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override { hotHeader = -1; hotNote = hotChord = hotLow = -1; ghost = {}; hover = false; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hotHeader = -1; hotBar = false; hotNote = hotChord = hotLow = -1; ghost = {}; hover = false; repaint(); }
     using Parts = MelodyRipperProcessor::Parts;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     int headerAt (juce::Point<float>) const;
+    void focusChanged() { customFor = -1; divider = -1; computeRange (false); bedDirty = dirty = true; if (onLayout) onLayout(); repaint(); }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
@@ -106,7 +107,7 @@ private:
     int mLow = 60, mHigh = 78, cLow = 48, cHigh = 72, bLow = 28, bHigh = 44;
     std::vector<int> gaps;                         // semitones to the nearest note sounding with each chord note
     std::array<float, 3> share { 0, 1, 0 }, custom { 0, 1, 0 };
-    int customFor = -1, divider = -1, hotHeader = -1;                         // lanes sized by hand for this mix of parts
+    int customFor = -1, divider = -1, hotHeader = -1; bool hotBar = false;                         // lanes sized by hand for this mix of parts
     int dividerAt (float y) const;
     float rollM = 1, rollC = 1;
     int animA = -1, animB = -1; bool barsOnly = false;          // when only some bars of the melody were spun, only those roll
@@ -119,11 +120,20 @@ private:
     int grabbed = -1, hotNote = -1, lastPitch = -1;
     double grabBeat = 0, startBeat = 0, lastLength = 0.5;
     juce::uint32 lastWheel = 0;
+    double tStart = 0, tSpan = 0; bool animView = false, barDrag = false; double barGrab = 0;     // where the view is heading, so zooming glides
+    bool single() const { return (open (0) ? 1 : 0) + (open (1) ? 1 : 0) + (open (2) ? 1 : 0) == 1; }           // one lane filling the roll
+    juce::Rectangle<float> barRect() const { return { (float) gutter + 6.0f, (float) getHeight() - 15.0f, (float) getWidth() - (float) gutter - 14.0f, 9.0f }; }
+    bool barShown() const { return (single() || zoomed()) && getHeight() > 120; }
+    void glideTo (double start, double span);
+    void drawScrollbar (juce::Graphics&);
     double vStart = 0, vSpan = 0;                  // the part of the clip in view; a span of 0 shows all of it
     int selA = -1, selB = -1, selLane = 0; bool selMode = false, selDrag = false;     // selected bars, first to last, in one lane
     struct Board { int lane = -1, bars = 0; std::vector<Note> notes; struct Chord { int semi = 0, type = 0; bool ok = false; std::vector<int> voicing; std::vector<Note> hand; }; std::vector<Chord> chords; std::vector<int> roots; } board;
     int laneAt (float y) const { for (int i = 0; i < 3; ++i) if (open (i) && y >= laneTop (i) && y < laneTop (i) + laneHeight (i)) return i; return -1; }
     look::Finish own; bool useOwn = false;
+public:
+    juce::Colour laneColour (int lane) const { const auto& f = useOwn ? own : look::finish(); return lane == 0 ? f.melody : f.accent; }       // the colour of a lane's name, so buttons can match it
+private:
 public:
     void setOwnColours (bool on, const look::Finish& f) { useOwn = on; own = f; bedDirty = dirty = true; repaint(); }
 private:

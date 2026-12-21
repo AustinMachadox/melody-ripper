@@ -21,7 +21,7 @@ struct Control : juce::Component, Hinted, juce::TooltipClient
 struct Dome : Control
 {
     juce::String sub;                     // a quiet second line
-    enum class Icon { None, Play, Undo, Redo, Plus, Minus, Help, Tweak, Drop, Headphones, Heart };
+    enum class Icon { None, Play, Undo, Redo, Plus, Minus, Help, Tweak, Drop, Headphones, Heart, Expand };
     juce::String label;
     Icon icon = Icon::None;
     float radius = 20.0f, fontSize = 24.0f, margin = 10.0f;
@@ -59,6 +59,8 @@ struct Lamp : Control
     juce::String label;
     std::function<bool()> state;
     std::function<void()> onClick;
+    std::function<juce::Colour()> tintOf;  // the colour of the padlock, if it should not be the usual one
+    bool padlock = false;                 // draw a padlock, shut when on, instead of the light
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent& e) override { if (contains (e.getPosition()) && onClick) onClick(); repaint(); }
 };

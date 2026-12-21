@@ -645,7 +645,7 @@ void MelodyRipperProcessor::setGenre (int i)
     setParam ("richness", (float) g.richness);
     setParam ("chordstyle", (float) g.chordStyle);
     // the sounds that suit the genre: { chords, melody } as built-in sound numbers (melody 0 = same as the chords). Experimental leaves yours alone
-    static constexpr int fit[][2] = { { 5, 0 }, { 1, 0 }, { 6, 3 }, { 1, 0 }, { 6, 12 }, { 1, 0 }, { 6, 15 }, { 1, 2 }, { 5, 3 }, { 1, 0 }, { 6, 3 }, { 6, 7 },
+    static constexpr int fit[][2] = { { 5, 0 }, { 5, 0 }, { 6, 3 }, { 1, 0 }, { 6, 12 }, { 1, 0 }, { 6, 15 }, { 1, 2 }, { 5, 3 }, { 1, 0 }, { 6, 3 }, { 6, 7 },
                                       { 5, 17 }, { 6, 7 }, { 1, 0 }, { 5, 17 }, { 5, 0 }, { 5, 0 }, { 14, 0 }, { 13, 0 }, { 12, 0 }, { 6, 2 }, { 18, 5 }, { 0, 0 } };
     if (param ("genresounds") == 0 && i >= 0 && i < (int) (sizeof (fit) / sizeof (fit[0])) && fit[i][0] != 0)
     {
@@ -1523,4 +1523,9 @@ void MelodyRipperProcessor::setStateInformation (const void* data, int size)
 }
 
 juce::AudioProcessorEditor* MelodyRipperProcessor::createEditor() { return new MelodyRipperEditor (*this); }
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()          { return new MelodyRipperProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    auto* p = new MelodyRipperProcessor();      // a brand new plugin opens on Plugg. A saved project loads its own state over this straight after
+    p->setGenre (10);
+    return p;
+}

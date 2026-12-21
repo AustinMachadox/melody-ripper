@@ -161,6 +161,22 @@ void Dome::paint (juce::Graphics& g)
         g.setColour (finish().pale.withAlpha (isEnabled() ? 1.0f : 0.4f)); g.setFont (bold (14)); g.drawText (label, r, J::centred);
         return;
     }
+    if (icon == Icon::Expand)                      // four corner brackets to grow the lane. When it is big they turn in to the middle, to shrink it back
+    {
+        const auto ic = colour ? colour() : finish().pale; const auto ce = r.getCentre(); const float s = juce::jmin (r.getWidth(), r.getHeight()) * 0.80f;
+        if (hover || down) { g.setColour (ic.withAlpha (down ? 0.20f : 0.12f)); g.fillRoundedRectangle (r, 6); }
+        g.setColour (ic.withAlpha (on ? 1.0f : 0.82f));
+        const float th = s * 0.10f, leg = s * 0.26f, far = s * 0.46f - th * 0.5f, near = s * 0.16f;
+        for (const float dx : { -1.0f, 1.0f })
+            for (const float dy : { -1.0f, 1.0f })
+            {
+                juce::Path t;
+                if (! on) { const juce::Point<float> v (ce.x + dx * far, ce.y + dy * far); t.startNewSubPath (v.x - dx * leg, v.y); t.lineTo (v); t.lineTo (v.x, v.y - dy * leg); }          // the corner points out
+                else      { const juce::Point<float> v (ce.x + dx * near, ce.y + dy * near); t.startNewSubPath (v.x + dx * leg, v.y); t.lineTo (v); t.lineTo (v.x, v.y + dy * leg); }       // the corner points in
+                g.strokePath (t, juce::PathStrokeType (th, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+            }
+        return;
+    }
     if (icon == Icon::Headphones)                  // just the icon, no button plate
     {
         const auto ic = finish().pale; const auto ce = r.getCentre(); const float s = juce::jmin (r.getWidth(), r.getHeight()) * 0.82f;
@@ -252,6 +268,25 @@ void Lamp::paint (juce::Graphics& g)
     begin (*this);
     const bool on = state && state();
     auto r = getLocalBounds().toFloat();
+    if (padlock)
+    {
+        const auto cell = r.removeFromLeft (30.0f); const auto ce = cell.getCentre();
+        const auto tint = tintOf ? tintOf() : finish().accent;
+        const auto col = on ? tint.interpolatedWith (juce::Colours::white, 0.2f) : tint.withAlpha (hover ? 0.95f : 0.62f);
+        if (on) { g.setGradientFill (juce::ColourGradient (tint.withAlpha (0.45f), ce, tint.withAlpha (0.0f), ce.translated (17, 0), true)); g.fillEllipse (ce.x - 17, ce.y - 17, 34, 34); }
+        const float bw = 15.0f, bh = 11.0f;
+        const juce::Rectangle<float> body (ce.x - bw * 0.5f, ce.y - 1.0f, bw, bh);
+        g.setColour (col);
+        juce::Path sh;                                                  // the loop: down over both sides when shut, lifted and swung aside when open
+        const float sw = 9.0f, top = ce.y - 8.0f;
+        if (on) { sh.startNewSubPath (ce.x - sw * 0.5f, ce.y - 0.5f); sh.lineTo (ce.x - sw * 0.5f, top + 4); sh.addCentredArc (ce.x, top + 4, sw * 0.5f, 4.0f, 0, -1.5708f, 1.5708f, false); sh.lineTo (ce.x + sw * 0.5f, ce.y - 0.5f); }
+        else    { sh.startNewSubPath (ce.x - sw * 0.5f, ce.y - 0.5f); sh.lineTo (ce.x - sw * 0.5f, top + 1); sh.addCentredArc (ce.x, top + 1, sw * 0.5f, 4.0f, 0, -1.5708f, 1.5708f, false); sh.lineTo (ce.x + sw * 0.5f, top - 1.0f); }
+        g.strokePath (sh, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.fillRoundedRectangle (body, 2.5f);
+        g.setColour (inkOn (col).withAlpha (0.85f)); g.fillEllipse (ce.x - 1.6f, body.getY() + 3.0f, 3.2f, 3.2f); g.fillRect (ce.x - 0.7f, body.getY() + 5.5f, 1.4f, 3.0f);
+        engrave (g, label, r, text (14.5f), J::centredLeft, hover ? 1.0f : on ? 0.96f : 0.72f);
+        return;
+    }
     auto l = r.removeFromLeft (30.0f).withSizeKeepingCentre (15, 15);
     if (on) { g.setGradientFill (juce::ColourGradient (finish().accent.withAlpha (0.55f), l.getCentre(), finish().accent.withAlpha (0.0f), l.getCentre().translated (15, 0), true)); g.fillEllipse (l.expanded (9)); }
     dome (g, l, 7.5f, on ? finish().accent.interpolatedWith (juce::Colours::white, 0.35f) : finish().deep.brighter (0.25f), 0, on ? 1.0f : 0.0f, 6.0f);

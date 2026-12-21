@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Statically link the MSVC runtime so users don't need to install redistributables
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(MelodyRipper VERSION 1.6.0)
+project(MelodyRipper VERSION 1.6.1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
