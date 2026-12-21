@@ -3,6 +3,7 @@
 #include "Reels.h"
 #include "Roll.h"
 #include "Sheet.h"
+#include <map>
 
 class MelodyRipperEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::Timer
 {
@@ -22,6 +23,7 @@ public:
     void getRhythmForTest (bool open) { stage.tiles.setVisible (open); if (open) stage.tiles.toFront (false); }
     void showTab (int i) { stage.tweak.tab = i; stage.showTab(); stage.tweak.repaint(); }
     Roll& getRoll() { return stage.roll; }
+    void refreshKnobs() { for (auto* m : { &stage.mk, &stage.tk }) for (auto& k : *m) k.second->refresh(); }
     void showView (int slot) { (void) slot; }
 
 private:
@@ -31,6 +33,7 @@ private:
         void paint (juce::Graphics&) override;
         bool tick (float dt);
         bool showing = false; float slide = 0; int tab = 0;
+        std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;       // the labelled boxes of knobs
     };
     struct Stage : juce::Component
     {
@@ -44,12 +47,19 @@ private:
         MelodyRipperEditor& ed;
         MelodyRipperProcessor& proc;
         Reels reels; Roll roll; Tiles tiles; Tweak tweak; Sheet sheet;
-        Field pageInstrument, genre, key, scale, song, rich, sound, melSound, bassSound, bassFeel, rhythm, length, source, colour, instrument, voicing, colourLevel, genreColour, rollColour;
+        // the front of the plugin
+        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood;
+        // the drawer
+        Field source, length, voicing, tChordSnd, tInstr, tMood, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Mixer hear; Fader fader;
         Dome resetKnobs, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
-        std::array<std::unique_ptr<Knob>, 18> knobs;
-        std::array<std::unique_ptr<Knob>, 8> pageKnobs;           // the melody's own page carries its knobs on the front
+        std::map<juce::String, std::unique_ptr<Knob>> mk, tk;      // knobs on the front, and knobs in the drawer, by parameter
+        struct Box { int part; juce::Rectangle<int> r; };
+        std::vector<Box> boxes;                                    // the three panels under the rolls
+        void placeDock();
+        void placeTweak();
+        Knob* knobAt (std::map<juce::String, std::unique_ptr<Knob>>&, const juce::String& id, juce::Rectangle<int> r, bool show);
         Ticket ticket;
         juce::String toast;
     };

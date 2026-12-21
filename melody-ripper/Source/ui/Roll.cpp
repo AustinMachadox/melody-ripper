@@ -11,14 +11,15 @@ static bool blackKey (int p) { const int c = p % 12; return c == 1 || c == 3 || 
 // ==================================================================== geometry
 std::array<float, 3> Roll::wantShare() const
 {
+    if (customFor == proc.parts()) return custom;                       // the lanes were sized by hand
     switch (proc.parts())
     {
         case Parts::Melody:                 return { 1.0f, 0, 0 };            // the melody has the page to itself
-        case Parts::Chords | Parts::Melody: return { 0.47f, 0.53f, 0 };
+        case Parts::Chords | Parts::Melody: return { 0.56f, 0.44f, 0 };
         case Parts::Bass:                   return { 0, 0, 1 };
         case Parts::Chords | Parts::Bass:   return { 0, 0.60f, 0.40f };
-        case Parts::Melody | Parts::Bass:   return { 0.55f, 0, 0.45f };
-        case Parts::All:                    return { 0.31f, 0.39f, 0.30f };
+        case Parts::Melody | Parts::Bass:   return { 0.64f, 0, 0.36f };
+        case Parts::All:                    return { 0.46f, 0.28f, 0.26f };
         default:                            return { 0, 1, 0 };
     }
 }
@@ -518,8 +519,21 @@ juce::String Roll::hint() const
     if (hotNote >= 0) return "Drag to move, pull the end to stretch, right-click to erase";
     return {};
 }
+int Roll::dividerAt (float y) const
+{
+    for (int i = 1; i < 3; ++i)
+    {
+        if (! open (i)) continue;
+        bool before = false; for (int k = 0; k < i; ++k) before |= open (k);
+        if (before && std::abs (y - laneTop (i)) <= 5.0f) return i;
+    }
+    return -1;
+}
+
 void Roll::mouseMove (const juce::MouseEvent& e)
 {
+    if (dividerAt (e.position.y) >= 0) { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); hotNote = hotChord = hotLow = -1; ghost = {}; repaint(); return; }
+    setMouseCursor (selMode ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor);
     if (selMode) { if (! ghost.isEmpty()) { ghost = {}; hotNote = hotChord = hotLow = -1; repaint(); } setMouseCursor (juce::MouseCursor::IBeamCursor); return; }
     const auto before = marked();
     const int h = hit (e.position);
@@ -677,6 +691,10 @@ void Roll::eraseAt (juce::Point<float> p)
 
 void Roll::mouseDown (const juce::MouseEvent& e)
 {
+    if (const int d = dividerAt (e.position.y); d >= 0)           // grab the bar between two lanes to make one bigger
+    {
+        divider = d; custom = share; customFor = proc.parts(); return;
+    }
     if (selMode || e.mods.isShiftDown())                 // shift-drag picks bars without the Select button
     {
         const int ln = laneAt (e.position.y);
@@ -727,6 +745,16 @@ void Roll::mouseDown (const juce::MouseEvent& e)
 
 void Roll::mouseDrag (const juce::MouseEvent& e)
 {
+    if (divider >= 0)
+    {
+        int prev = divider - 1; while (prev > 0 && ! open (prev)) --prev;
+        const float h = (float) juce::jmax (1, getHeight()), minShare = ((float) header + 34.0f) / h;
+        const float want = juce::jlimit (laneTop (prev) / h + minShare, (laneTop (divider) + laneHeight (divider)) / h - minShare, e.position.y / h);
+        const float was = laneTop (divider) / h, d = want - was;
+        custom[(size_t) prev] += d; custom[(size_t) divider] -= d; share = custom;
+        bedDirty = dirty = true; if (onLayout) onLayout(); repaint();
+        return;
+    }
     if (selDrag) { const int b = barAt (e.position.x); if (b != selB) { selB = b; repaint(); } return; }
     if (mode == Mode::Erase)          // sweep over notes to wipe them, like FL
     {
@@ -802,7 +830,7 @@ void Roll::mouseDrag (const juce::MouseEvent& e)
     }
     push();
 }
-void Roll::mouseUp (const juce::MouseEvent&) { if (selDrag) { selDrag = false; return; } grabbed = -1; handAt = -1; mode = Mode::None; computeRange(); dirty = bedDirty = true; repaint(); }
+void Roll::mouseUp (const juce::MouseEvent&) { if (divider >= 0) { divider = -1; return; } if (selDrag) { selDrag = false; return; } grabbed = -1; handAt = -1; mode = Mode::None; computeRange(); dirty = bedDirty = true; repaint(); }
 
 void Roll::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {

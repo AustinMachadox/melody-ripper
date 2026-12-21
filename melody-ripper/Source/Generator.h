@@ -42,7 +42,7 @@ struct GenSettings
     int rate = 1;                                   // 1/4, 1/8, 1/8 triplet, 1/16
     bool bass = true;
     bool bassLine = false;                          // a moving line in place of a held root
-    int bassFeel = 0, chordSeed = 1, bassVariant = 0;                // feel 0 = whatever the genre calls for
+    int bassFeel = 0, chordSeed = 1, bassVariant = 0, bassOct = 0;                // feel 0 = whatever the genre calls for
 };
 
 struct Genre
@@ -70,3 +70,7 @@ int genreBassSound (int genre);
 
 // How the music feels, from -1 (dark) to +1 (bright). With a beat, the chord sounding then counts for more.
 float moodOf (const Clip&, int scaleMask, int key, bool withMelody, double beat = -1.0);
+
+// Melody moods: each nudges the same knobs the player already has
+const std::vector<juce::String>& moodNames();
+void applyMood (GenSettings& s, int mood);

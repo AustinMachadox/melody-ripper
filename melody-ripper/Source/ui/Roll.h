@@ -99,7 +99,9 @@ private:
     std::vector<Note> notes, oldNotes, chords, oldChords, low, oldLow;
     int mLow = 60, mHigh = 78, cLow = 48, cHigh = 72, bLow = 28, bHigh = 44;
     std::vector<int> gaps;                         // semitones to the nearest note sounding with each chord note
-    std::array<float, 3> share { 0, 1, 0 };
+    std::array<float, 3> share { 0, 1, 0 }, custom { 0, 1, 0 };
+    int customFor = -1, divider = -1;                         // lanes sized by hand for this mix of parts
+    int dividerAt (float y) const;
     float rollM = 1, rollC = 1;
     bool playing = false, dirty = true, bedDirty = true, started = false;
     double beat = 0;

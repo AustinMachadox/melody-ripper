@@ -636,3 +636,32 @@ float moodOf (const Clip& c, int scaleMask, int key, bool withMelody, double bea
     if (beat >= 0.0) m = m * 0.62f + now * 0.38f;
     return juce::jlimit (-1.0f, 1.0f, m * 1.25f);
 }
+
+const std::vector<juce::String>& moodNames()
+{
+    static const std::vector<juce::String> n { "Natural", "Happy", "Soulful", "Dramatic", "Dreamy", "Dark", "Hopeful", "Playful", "Calm", "Tense", "Nostalgic", "Epic" };
+    return n;
+}
+
+void applyMood (GenSettings& s, int mood)
+{
+    struct M { float dens, leap, gate, swing, human, repeat; int octShift; };
+    static const M m[] = {
+        {  0.00f,  0.00f,  0.00f, 0.00f, 0.00f,  0.00f, 0 },     // natural
+        {  0.10f,  0.05f, -0.15f, 0.00f, 0.05f,  0.10f, 0 },     // happy: bouncy and short
+        { -0.05f, -0.05f,  0.12f, 0.08f, 0.22f,  0.00f, 0 },     // soulful: loose and sung
+        { -0.05f,  0.25f,  0.10f, 0.00f, 0.08f, -0.05f, 0 },     // dramatic: big leaps
+        { -0.15f, -0.10f,  0.20f, 0.05f, 0.10f,  0.05f, 0 },     // dreamy: sparse and long
+        { -0.05f,  0.05f,  0.05f, 0.00f, 0.00f,  0.10f, -1 },    // dark: low
+        {  0.00f,  0.10f,  0.05f, 0.00f, 0.05f,  0.05f, 0 },     // hopeful: rising
+        {  0.15f,  0.15f, -0.25f, 0.12f, 0.10f,  0.00f, 0 },     // playful: staccato and swung
+        { -0.20f, -0.15f,  0.18f, 0.00f, 0.05f,  0.10f, 0 },     // calm
+        {  0.10f,  0.20f, -0.20f, 0.00f, 0.00f, -0.10f, 0 },     // tense: jumpy and short
+        { -0.05f, -0.05f,  0.10f, 0.06f, 0.15f,  0.15f, 0 },     // nostalgic: familiar, repeating
+        {  0.00f,  0.15f,  0.15f, 0.00f, 0.03f,  0.15f, 0 },     // epic: broad and repeated
+    };
+    const M& x = m[juce::jlimit (0, (int) (sizeof (m) / sizeof (m[0])) - 1, mood)];
+    auto add = [] (float& v, float d) { v = juce::jlimit (0.0f, 1.0f, v + d); };
+    add (s.density, x.dens); add (s.leap, x.leap); add (s.gate, x.gate); add (s.swing, x.swing); add (s.human, x.human); add (s.repeat, x.repeat);
+    s.lowOct = juce::jlimit (2, 7, s.lowOct + x.octShift);
+}

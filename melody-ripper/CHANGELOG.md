@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0
+- New main screen: Melody, Chords and Bass each get their own panel under the rolls, with its own Spin button. Only the parts that are on are shown.
+- Drag the bar between two piano rolls to make one bigger and the others smaller.
+- Solo pages have more: all 9 melody knobs, extra chord options, and bass octave.
+- Tweak drawer rebuilt: each part has its own sound shaping (attack, decay, sustain, release, high-pass, low-pass, resonance, pan, width, delay, reverb, amp modulation, velocity). Settings holds colour and the overall sound.
+- Melody Mood dropdown (Natural, Happy, Soulful, Dramatic, Dreamy, Dark, Hopeful, Playful, Calm, Tense, Nostalgic, Epic) replaces the Feel knob.
+- Range now means octaves: wider range gives a busier tune. Default is 1 octave.
+- Bass: stronger Drive, new Treble and Octave knobs, bass style and sound menus.
+- Songbook moved to the bottom row. Smaller Spin and Rip buttons. Piano roll colour now picks a partner that suits the window.
+- Per-part velocity also changes the MIDI sent to other plugins.
+
 ## 1.2.0
 - Tweak drawer now has tabs: Chords, Melody, Bass, Settings (colour, tone, bloom, space, volume).
 - Strum is now two knobs on the main screen: Strum amount and Humanize. They work on top of any chord rhythm.

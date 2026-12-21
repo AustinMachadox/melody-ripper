@@ -9,7 +9,19 @@ static int readInt (const std::atomic<float>* p) { return (int) std::lround (p->
 // Parameters that undo restores. Finish, sound and window size are left alone.
 static const char* const undoParams[] = { "genre", "source", "parts", "key", "scale", "custommask", "density", "leap", "gate", "swing",
                                           "repeat", "human", "lowoct", "range", "seed", "chords", "barsper", "progseed",
-                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed", "strum", "chuman", "bassdrive" };
+                                          "richness", "chordstyle", "rate", "bass", "basssound", "bassfeel", "instrument", "voicing", "bassseed", "strum", "chuman", "bassdrive", "mood", "basstreble", "bassoct" };
+
+const std::array<FxDef, numFx>& fxDefs()
+{
+    static const std::array<FxDef, numFx> d { {
+        { "atk", "Attack", 0 }, { "dec", "Decay", 50 }, { "sus", "Sustain", 100 }, { "rel", "Release", 100 },
+        { "hpf", "High-pass", 0 }, { "lpf", "Low-pass", 100 }, { "res", "Resonance", 0 }, { "pan", "Pan", 50 },
+        { "dlt", "Delay time", 40 }, { "dlm", "Delay mix", 0 }, { "rvb", "Reverb", 50 }, { "amr", "Amp rate", 30 },
+        { "amd", "Amp depth", 0 }, { "wid", "Width", 50 }, { "vel", "Velocity", 50 } } };
+    return d;
+}
+
+float MelodyRipperProcessor::velScale (int part) const { return 0.4f + 1.2f * fxP[(size_t) juce::jlimit (0, 2, part)][14]->load() / 100.0f; }
 
 juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::createLayout()
 {
@@ -38,7 +50,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     number ("gate", "Length", 10, 100, 80);
     number ("swing", "Swing", 0, 60, 0);
     number ("lowoct", "Octave", 2, 7, 5);
-    number ("range", "Range", 1, 3, 2);
+    number ("range", "Range", 1, 3, 1);
     number ("seed", "Melody seed", 0, 9999, 1);
     choice ("chords", "Number of chords", { "1", "2", "3", "4", "5", "6", "7", "8", "As written" }, 8);
     choice ("barsper", "Chord length", { "1 bar", "2 bars", "Half a bar" }, 0);
@@ -69,8 +81,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     choice ("voicing", "Chord voicing", { "Smooth", "Guitar shapes" }, 0);
     number ("strum", "Strum", 0, 100, 0);
     number ("chuman", "Chord humanize", 0, 100, 0);
-    number ("bassdrive", "Bass drive", 0, 100, 0);
+    number ("bassdrive", "Bass drive", 0, 100, 30);
     number ("bassseed", "Bass pattern", 0, 9999, 0);
+    {   // each part's own sound shaping, for the built-in sound (velocity also shapes the MIDI)
+        static const char* const parts[] = { "Chords", "Melody", "Bass" };
+        for (int k = 0; k < 3; ++k)
+            for (int i = 0; i < numFx; ++i)
+            {
+                const auto& d = fxDefs()[(size_t) i];
+                number ((juce::String ("fx") + "cmb"[k] + d.id).toRawUTF8(), (juce::String (parts[k]) + " " + d.name).toRawUTF8(), 0, 100, k == 2 && juce::String (d.id) == "rvb" ? 0 : d.def);
+            }
+    }
+    choice ("mood", "Melody mood", StringArray (moodNames().data(), (int) moodNames().size()), 0);
+    number ("basstreble", "Bass treble", 0, 100, 25);
+    number ("bassoct", "Bass octave", 0, 2, 1);
     {   StringArray rolls { "Partner colour", "Same as the window" }; for (const auto& f : look::finishes()) rolls.add (f.name); choice ("rollcolour", "Piano roll colour", rolls, 0); }
     choice ("colourlevel", "How much colour", { "Full colour", "Balanced", "Minimal", "None" }, 1);
     {   // a colour for each genre, or leave it to follow the music
@@ -85,7 +109,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     auto get = [this] (const char* id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); raw.push_back ({ id, p }); return p; };
-    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed"); strumP = get ("strum"); chumanP = get ("chuman"); driveP = get ("bassdrive");
+    genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed"); strumP = get ("strum"); chumanP = get ("chuman"); driveP = get ("bassdrive"); for (int k = 0; k < 3; ++k) for (int i = 0; i < numFx; ++i) fxP[(size_t) k][(size_t) i] = get ((juce::String ("fx") + "cmb"[k] + fxDefs()[(size_t) i].id).toRawUTF8()); moodP = get ("mood"); trebleP = get ("basstreble"); bassOctP = get ("bassoct");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
     for (auto* id : { "theme", "chords", "barsper", "richness" }) get (id);
@@ -148,6 +172,10 @@ GenSettings MelodyRipperProcessor::settings() const
     s.chordSeed = readInt (progSeedP);
     s.bassVariant = readInt (bassSeedP);
     s.strum = readInt (strumP); s.chordHuman = readInt (chumanP);
+    s.bassOct = readInt (bassOctP) - 1;
+    applyMood (s, readInt (moodP));
+    const float more = (float) (s.range - 1);                      // a wider range asks for a busier, more wandering tune
+    s.density = juce::jmin (1.0f, s.density + 0.07f * more); s.leap = juce::jmin (1.0f, s.leap + 0.10f * more);
     return s;
 }
 
@@ -167,6 +195,8 @@ std::array<int, 24> MelodyRipperProcessor::partSig() const
     s[19] = readInt (bassSeedP);
     s[20] = readInt (strumP);
     s[21] = readInt (chumanP);
+    s[22] = readInt (moodP);
+    s[23] = readInt (bassOctP);
     return s;
 }
 
@@ -823,7 +853,7 @@ juce::File MelodyRipperProcessor::writeMidiFile (int which, const juce::File& fo
 
     auto track = [&] (const Note* notes, int n, const char* name, int channel, int part)
     {
-        const float lev = (float) level (part) / 100.0f;
+        const float lev = (float) level (part) / 100.0f * velScale (part);
         juce::MidiMessageSequence seq (meta);
         seq.addEvent (juce::MidiMessage::textMetaEvent (3, name), 0.0);
         int written = 0;
@@ -946,6 +976,7 @@ void MelodyRipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     auto noteOn = [&] (int pitch, int vel, int at, int ch)
     {
         const float lev = levelP[(size_t) juce::jlimit (0, 2, ch - 1)]->load() / 100.0f;        // what goes to other plugins carries the level as loudness
+        vel = juce::jlimit (1, 127, juce::roundToInt ((float) vel * velScale (ch - 1)));
         midi.addEvent (juce::MidiMessage::noteOn (1, pitch, (juce::uint8) juce::jlimit (1, 127, juce::roundToInt ((float) vel * lev))), at);
         synthMidi.addEvent (juce::MidiMessage::noteOn (ch, pitch, (juce::uint8) juce::jlimit (1, 127, vel)), at);
     };
@@ -1078,10 +1109,15 @@ void MelodyRipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     static constexpr int basses[] = { PreviewSynth::Finger, PreviewSynth::Finger, PreviewSynth::Finger, PreviewSynth::Upright, PreviewSynth::Bass, PreviewSynth::Sub };
     const int pickB = juce::jlimit (0, 5, readInt (bassSoundP));
     const int bass = chordSound == 0 ? 0 : pickB <= 1 ? genreBassSound (readInt (genreP)) : basses[pickB];
-    for (size_t k = 0; k < 3; ++k) synth.levels[k] = std::pow (levelP[k]->load() / 100.0f, 1.6f);       // an even fader to the ear
+    for (size_t k = 0; k < 3; ++k)
+    {
+        synth.levels[k] = std::pow (levelP[k]->load() / 100.0f, 1.6f);       // an even fader to the ear
+        auto& f = synth.fx[k]; const auto& q = fxP[k]; auto v = [&q] (int i) { return q[(size_t) i]->load() / 100.0f; };
+        f = { v (0), v (1), v (2), v (3), v (4), v (5), v (6), v (7), v (8), v (9), v (10), v (11), v (12), v (13) };
+    }       // an even fader to the ear
     synth.render (buffer, synthMidi, chordSound, own > 0 ? own - 1 : chordSound,
                   volP->load() / 100.0f,
-                  { toneP->load() / 100.0f, bloomP->load() / 100.0f, spaceP->load() / 100.0f, driveP->load() / 100.0f }, bass);
+                  { toneP->load() / 100.0f, bloomP->load() / 100.0f, spaceP->load() / 100.0f, driveP->load() / 100.0f, trebleP->load() / 100.0f }, bass);
 }
 
 // ========================================================================= state

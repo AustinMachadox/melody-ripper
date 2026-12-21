@@ -23,6 +23,10 @@ struct View
     int key = 0, scaleMask = 0;        // relative to the key
 };
 
+constexpr int numFx = 15;
+struct FxDef { const char* id; const char* name; int def; };
+const std::array<FxDef, numFx>& fxDefs();
+
 class MelodyRipperProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
@@ -179,7 +183,9 @@ private:
     void buildLiveClip();
 
     std::vector<std::pair<const char*, std::atomic<float>*>> raw;
-    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {}, *voicingP {}, *bassSeedP {}, *strumP {}, *chumanP {}, *driveP {};
+    std::atomic<float> *genreP {}, *sourceP {}, *partsP {}, *soundP {}, *melSoundP {}, *bassSoundP {}, *bassFeelP {}, *progSeedP {}, *volP {}, *toneP {}, *bloomP {}, *spaceP {}, *instrumentP {}, *voicingP {}, *bassSeedP {}, *strumP {}, *chumanP {}, *driveP {}, *moodP {}, *trebleP {}, *bassOctP {};
+    std::array<std::array<std::atomic<float>*, numFx>, 3> fxP {};
+    float velScale (int part) const;
     std::array<std::atomic<float>*, 3> levelP {};
     std::array<std::atomic<float>*, 15> genP {};
 

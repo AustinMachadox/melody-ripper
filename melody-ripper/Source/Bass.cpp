@@ -131,7 +131,7 @@ void writeBass (const GenSettings& s, Clip& clip)
             if (swing8) late = s.swing * (st % 4 == 2 ? 0.28 : st % 2 ? 0.14 : 0.0);
             else if (st & 1) late = s.swing * 0.16;
             Note n;
-            n.pitch = p;
+            n.pitch = juce::jlimit (12, 96, p + 12 * s.bassOct);
             n.start = at + late;
             n.length = juce::jmin (len * 0.25 * (double) h.ring - late, clip.beats - n.start);
             n.velocity = juce::jlimit (40, 120, (pos == 0 ? 100 : pos % 4 == 0 ? 92 : 84) + (int) ((roll (seed, 4 + i, st) - 0.5f) * 10.0f));

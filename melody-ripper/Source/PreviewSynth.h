@@ -11,26 +11,37 @@ class PreviewSynth
 public:
     enum Sound { Off, Electric, Pluck, Bells, Pad, Grand, Warm, Lead, Bass, Finger, Upright, Sub, Guitar, SteelGtr, ElecGtr, numSounds };
     static bool isBass (int s) { return s >= Bass && s <= Sub; }
-    struct Shape { float tone = 0.8f, bloom = 0.0f, space = 0.25f, drive = 0.0f; };
+    struct Shape { float tone = 0.8f, bloom = 0.0f, space = 0.25f, drive = 0.0f, treble = 0.0f; };
 
     std::atomic<const Piano*> piano { nullptr };       // null until the recordings are decoded
 
+    // What each part can do to its own sound, all 0..1. The defaults change nothing.
+    struct PartFx { float attack = 0, decay = 0.5f, sustain = 1, release = 1, hpf = 0, lpf = 1, res = 0, pan = 0.5f, delayT = 0.4f, delayMix = 0, reverb = 0.5f, amRate = 0.3f, amDepth = 0, width = 0.5f; };
+    std::array<PartFx, 3> fx;                          // chords, melody, bass: set before each render
+    std::array<float, 3> levels { 1, 1, 1 };           // chords, melody, bass: set before each render
+
     void prepare (double rate, int block = 4096)
     {
-        lowEnd.assign ((size_t) juce::jmax (4096, block), 0.0f); lowTone = 0;
-        sr = rate; room.setSampleRate (rate); room.reset(); low[0] = low[1] = 0;
+        sr = rate; cap = juce::jmax (4096, block);
+        for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd, &scrL, &scrR, &rvL, &rvR, &outL, &outR }) v->assign ((size_t) cap, 0.0f);
+        const size_t dl = (size_t) (rate * 0.8) + 8;
+        for (auto& d : dly) for (auto& c : d) c.assign (dl, 0.0f);
+        for (auto& h : hp) for (auto& c : h) c = {};
+        for (auto& h : lpf) for (auto& c : h) c = {};
+        for (int k = 0; k < 3; ++k) { dpos[k] = 0; amPhase[k] = 0; }
+        lowTone = 0; lowHi = 0; lowB[0] = lowB[1] = 0;
+        room.setSampleRate (rate); room.reset(); low[0] = low[1] = 0;
         for (auto& v : voices) v.on = false;
         level = 0.0f;
     }
-
-    std::array<float, 3> levels { 1, 1, 1 };           // chords, melody, bass: set before each render
 
     void render (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, int chordSound, int melodySound, float volume, Shape sh, int bassSound = Off)
     {
         shape = sh;
         const int n = out.getNumSamples();
-        split = n <= (int) lowEnd.size();
-        if (split) std::fill (lowEnd.begin(), lowEnd.begin() + n, 0.0f);
+        if (n > cap) { cap = n; for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd, &scrL, &scrR, &rvL, &rvR, &outL, &outR }) v->assign ((size_t) cap, 0.0f); }
+        split = true;
+        for (auto* v : { &busC[0], &busC[1], &busM[0], &busM[1], &lowEnd }) std::fill (v->begin(), v->begin() + n, 0.0f);
         int pos = 0;
         for (const auto m : midi)
         {
@@ -45,19 +56,7 @@ public:
             else if (st == 0x80 || st == 0x90)     stop (d[1], ch);
         }
         renderSpan (out, pos, n - pos, volume);
-
-        juce::Reverb::Parameters rp;
-        rp.roomSize = 0.45f + 0.45f * shape.space; rp.damping = 0.45f; rp.width = 1.0f;
-        rp.wetLevel = 0.30f * shape.space; rp.dryLevel = 0.5f;          // the reverb doubles dry, so 0.5 leaves it alone
-        room.setParameters (rp);
-        if (out.getNumChannels() > 1) room.processStereo (out.getWritePointer (0), out.getWritePointer (1), n);
-        else                          room.processMono (out.getWritePointer (0), n);
-        for (int c = 0; c < juce::jmin (2, out.getNumChannels()); ++c)
-        {
-            auto* d = out.getWritePointer (c);
-            if (split) for (int i = 0; i < n; ++i) d[i] += lowEnd[(size_t) i];     // the bass stays out of the reverb, so it never turns to mud
-            for (int i = 0; i < n; ++i) d[i] = juce::jlimit (-1.0f, 1.0f, d[i]);
-        }
+        finish (out, n);
     }
 
 private:
@@ -75,15 +74,87 @@ private:
         std::array<float, 2048> ks {};
         int ksLen = 2, ksPos = 0; float ksApX = 0, ksApY = 0, ksApA = 0, loopGain = 0.99f;
         float bodyLow[2] {}, bodyBand[2] {};
+        float xt = 0, xr = 1, xlast = 1;                // the part's own envelope on top
     };
     std::array<Voice, 48> voices;
     std::array<float, 3> levelNow { 1, 1, 1 };         // glides to the level asked for, so moving a fader never clicks
     Shape shape;
     juce::Reverb room;
-    float low[2] {}, lowTone = 0;
-    std::vector<float> lowEnd; bool split = false;
-    double sr = 44100.0;
+    float low[2] {}, lowB[2] {}, lowTone = 0;
+    float lowHi = 0; std::vector<float> lowEnd; bool split = false;
+    std::vector<float> busC[2], busM[2], scrL, scrR, rvL, rvR, outL, outR;
+    struct Svf { float a = 0, b = 0; };
+    Svf hp[3][2], lpf[3][2];
+    std::vector<float> dly[3][2]; int dpos[3] { 0, 0, 0 }; float amPhase[3] { 0, 0, 0 };
+    double sr = 44100.0; int cap = 4096;
     float level = 0.0f;
+
+    // One-pole-pair state-variable filter, used for each part's high-pass and low-pass
+    static float svf (Svf& st, float x, float g, float k, bool high)
+    {
+        const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        const float v3 = x - st.b, v1 = a1 * st.a + a2 * v3, v2 = st.b + a2 * st.a + a3 * v3;
+        st.a = 2 * v1 - st.a; st.b = 2 * v2 - st.b;
+        return high ? x - k * v1 - v2 : v2;
+    }
+
+    // Each part gets its own filters, tremolo, width, pan, echo and reverb send, then they are mixed together
+    void finish (juce::AudioBuffer<float>& out, int n)
+    {
+        constexpr float tau = juce::MathConstants<float>::twoPi;
+        const float dt = (float) (1.0 / sr);
+        std::fill (rvL.begin(), rvL.begin() + n, 0.0f); std::fill (rvR.begin(), rvR.begin() + n, 0.0f);
+        std::fill (outL.begin(), outL.begin() + n, 0.0f); std::fill (outR.begin(), outR.begin() + n, 0.0f);
+        const float send0 = 0.9f * shape.space;
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto& f = fx[(size_t) k];
+            float* L = k == 0 ? busC[0].data() : k == 1 ? busM[0].data() : lowEnd.data();
+            float* R = k == 0 ? busC[1].data() : k == 1 ? busM[1].data() : nullptr;
+            const bool useHp = f.hpf > 0.01f, useLp = f.lpf < 0.99f, useAm = f.amDepth > 0.01f, useDly = f.delayMix > 0.01f;
+            const float hpG = std::tan (juce::MathConstants<float>::pi * juce::jmin (0.45f, 20.0f * std::pow (100.0f, f.hpf) * dt));
+            const float lpG = std::tan (juce::MathConstants<float>::pi * juce::jmin (0.45f, 200.0f * std::pow (100.0f, f.lpf) * dt));
+            const float lpK = 1.0f / (0.7f + 7.0f * f.res * f.res);
+            const float amInc = tau * 0.5f * std::pow (24.0f, f.amRate) * dt;
+            const float pan = (f.pan - 0.5f) * 2.0f, ang = (pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            const float gl = 1.41421356f * std::cos (ang), gr = 1.41421356f * std::sin (ang);
+            const float wide = f.width * 2.0f, send = send0 * f.reverb * 2.0f;
+            const int dlen = (int) dly[k][0].size(), dtime = juce::jlimit (1, dlen - 2, (int) ((0.06f + 0.64f * f.delayT) * (float) sr));
+            for (int i = 0; i < n; ++i)
+            {
+                float l = L[i], r = R != nullptr ? R[i] : l;
+                if (useHp) { l = svf (hp[k][0], l, hpG, 1.2f, true); r = R != nullptr ? svf (hp[k][1], r, hpG, 1.2f, true) : l; }
+                if (useLp) { l = svf (lpf[k][0], l, lpG, lpK, false); r = R != nullptr ? svf (lpf[k][1], r, lpG, lpK, false) : l; }
+                if (useAm) { const float g = 1.0f - f.amDepth * 0.5f * (1.0f + std::sin (amPhase[k])); amPhase[k] += amInc; if (amPhase[k] > tau) amPhase[k] -= tau; l *= g; r *= g; }
+                if (R != nullptr && std::abs (wide - 1.0f) > 0.01f) { const float m = 0.5f * (l + r), sd = 0.5f * (l - r) * wide; l = m + sd; r = m - sd; }
+                l *= gl; r *= gr;
+                float ol = l, orr = r;
+                if (useDly)
+                {
+                    auto& dl = dly[k][0]; auto& dr = dly[k][1]; const int rd = (dpos[k] - dtime + dlen) % dlen;
+                    const float el = dl[(size_t) rd], er = dr[(size_t) rd];
+                    dl[(size_t) dpos[k]] = l + 0.4f * er; dr[(size_t) dpos[k]] = r + 0.4f * el;      // the echoes swing from side to side
+                    dpos[k] = dpos[k] + 1 == dlen ? 0 : dpos[k] + 1;
+                    ol += f.delayMix * el; orr += f.delayMix * er;
+                }
+                outL[(size_t) i] += ol; outR[(size_t) i] += orr;
+                if (k < 2) { rvL[(size_t) i] += ol * send; rvR[(size_t) i] += orr * send; }
+                else if (send > 0.0001f) { rvL[(size_t) i] += ol * send; rvR[(size_t) i] += orr * send; }
+            }
+        }
+        juce::Reverb::Parameters rp;
+        rp.roomSize = 0.45f + 0.45f * shape.space; rp.damping = 0.45f; rp.width = 1.0f;
+        rp.wetLevel = 1.0f / 3.0f; rp.dryLevel = 0.0f;                  // only the echo of the sends comes out of it
+        room.setParameters (rp);
+        room.processStereo (rvL.data(), rvR.data(), n);
+        const int chans = juce::jmin (2, out.getNumChannels());
+        for (int c = 0; c < chans; ++c)
+        {
+            auto* d = out.getWritePointer (c);
+            const float* o = c == 0 ? outL.data() : outR.data(); const float* w = c == 0 ? rvL.data() : rvR.data();
+            for (int i = 0; i < n; ++i) d[i] = juce::jlimit (-1.0f, 1.0f, d[i] + o[i] + w[i]);
+        }
+    }
 
     static size_t part (const Voice& v) { return (size_t) juce::jlimit (0, 2, v.ch); }
     float easing() const { return 1.0f - std::exp ((float) (-1.0 / (sr * 0.012))); }
@@ -229,21 +300,12 @@ private:
         if ((! v.held && v.env < 0.0004f) || v.t > 9.0f) v.on = false;
     }
 
-    void renderSpan (juce::AudioBuffer<float>& out, int from, int num, float volume)
+    void renderOne (Voice& v, float* VL, float* VR, int num)
     {
-        if (num <= 0) return;
-        auto* L = out.getWritePointer (0, from);
-        auto* R = out.getNumChannels() > 1 ? out.getWritePointer (1, from) : nullptr;
         constexpr float tau = juce::MathConstants<float>::twoPi;
         const float dt = (float) (1.0 / sr);
-
-        for (auto& v : voices)
-        {
-            if (! v.on) continue;
-            const bool dry = v.ch == 2 && split;                    // the bass part has its own path
-            float* VL = dry ? lowEnd.data() + from : L; float* VR = dry ? nullptr : R;
-            if (v.rec != nullptr) { renderPiano (v, VL, VR, num); continue; }
-            if (v.kind == Guitar) { renderGuitar (v, VL, VR, num); continue; }
+        if (v.rec != nullptr) { renderPiano (v, VL, VR, num); return; }
+            if (v.kind == Guitar) { renderGuitar (v, VL, VR, num); return; }
 
             float attack = 0.003f, decay = 1.1f, release = 0.13f;
             switch (v.kind)
@@ -325,20 +387,58 @@ private:
                 if (VR) VR[i] += s * v.env * gr * lev;
             }
             if (v.env < 0.0004f && v.t > attack) v.on = false;
+    }
+
+    void renderSpan (juce::AudioBuffer<float>& out, int from, int num, float volume)
+    {
+        if (num <= 0) return;
+        (void) out;
+        constexpr float tau = juce::MathConstants<float>::twoPi;
+        const float dt = (float) (1.0 / sr);
+
+        for (auto& v : voices)
+        {
+            if (! v.on) continue;
+            const size_t pk = part (v);
+            const bool mono = pk == 2 && split;                        // the bass part has its own path
+            float* tl = scrL.data(); float* tr = mono ? nullptr : scrR.data();
+            std::fill (tl, tl + num, 0.0f); if (tr) std::fill (tr, tr + num, 0.0f);
+            renderOne (v, tl, tr, num);
+            // the part's own attack, decay and release sit on top of the sound's natural shape
+            const auto& f = fx[pk];
+            const float atk = f.attack * f.attack * 1.2f, decT = 0.04f + 5.0f * f.decay * f.decay, relT = 0.03f + 4.0f * f.release * f.release;
+            const bool shaped = atk > 0.002f || f.sustain < 0.995f || f.release < 0.99f;
+            float* dl = mono ? lowEnd.data() + from : (pk == 0 ? busC[0].data() : busM[0].data()) + from;
+            float* dr = mono ? nullptr : (pk == 0 ? busC[1].data() : busM[1].data()) + from;
+            for (int i = 0; i < num; ++i)
+            {
+                float g = 1.0f;
+                if (shaped)
+                {
+                    v.xt += dt;
+                    if (v.held) { if (atk > 0.002f) g *= juce::jmin (1.0f, v.xt / atk); if (f.sustain < 0.995f) g *= f.sustain + (1.0f - f.sustain) * std::exp (-v.xt / decT); v.xlast = g; }
+                    else { if (f.release < 0.99f) v.xr *= std::exp (-dt / relT); g = v.xlast * v.xr; }
+                }
+                dl[i] += tl[i] * g; if (dr) dr[i] += tr[i] * g;
+            }
         }
 
         for (size_t k = 0; k < 3; ++k) levelNow[k] = levels[k] + (levelNow[k] - levels[k]) * std::pow (1.0f - easing(), (float) num);
 
         const float cut = juce::jmin (0.995f, 1.0f - std::exp (-tau * 1000.0f * std::pow (20.0f, shape.tone) * dt));
         const float drive = 0.9f + 0.7f * shape.tone * shape.tone;
+        const float hiCut = 1.0f - std::exp (-tau * 700.0f * dt);
+        float* cl = busC[0].data() + from; float* cr = busC[1].data() + from; float* ml = busM[0].data() + from; float* mr = busM[1].data() + from;
         for (int i = 0; i < num; ++i)
         {
-            low[0] += cut * (L[i] - low[0]); L[i] = low[0];
-            if (R) { low[1] += cut * (R[i] - low[1]); R[i] = low[1]; }
-            if (split) { auto& d = lowEnd[(size_t) (from + i)]; lowTone += cut * (d - lowTone); d = std::tanh (lowTone * (1.15f + shape.drive * 5.0f)) * level / (1.0f + shape.drive * 0.9f); }
+            low[0] += cut * (cl[i] - low[0]); cl[i] = low[0]; low[1] += cut * (cr[i] - low[1]); cr[i] = low[1];
+            lowB[0] += cut * (ml[i] - lowB[0]); ml[i] = lowB[0]; lowB[1] += cut * (mr[i] - lowB[1]); mr[i] = lowB[1];
+            if (split) { auto& d = lowEnd[(size_t) (from + i)]; lowTone += cut * (d - lowTone); lowHi += hiCut * (d - lowHi);
+                         const float x = lowTone + shape.treble * 2.5f * (d - lowHi);          // treble lets the string's bite through
+                         d = std::tanh (x * (1.2f + shape.drive * 11.0f)) * level / (1.0f + shape.drive * 1.6f); }
             level += 0.002f * (volume - level);
-            L[i] = std::tanh (L[i] * drive) * level;
-            if (R) R[i] = std::tanh (R[i] * drive) * level;
+            cl[i] = std::tanh (cl[i] * drive) * level; cr[i] = std::tanh (cr[i] * drive) * level;
+            ml[i] = std::tanh (ml[i] * drive) * level; mr[i] = std::tanh (mr[i] * drive) * level;
         }
     }
 };
