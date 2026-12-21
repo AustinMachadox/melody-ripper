@@ -42,6 +42,16 @@ struct Dome : Control
     bool tick (float dt) { if (burst >= 1.0f) return false; burst = juce::jmin (1.0f, burst + dt / 1.15f); repaint(); return true; }
 };
 
+// A two-position selector like an old amplifier: one side the simple screen, the other the full one.
+struct Rotary : Control
+{
+    juce::String left, right;
+    std::function<int()> state;           // 0 = left, 1 = right
+    std::function<void (int)> onPick;
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent& e) override { if (contains (e.getPosition()) && onPick) onPick (state && state() == 0 ? 1 : 0); repaint(); }
+};
+
 // Small lamp with a label: on or off.
 struct Lamp : Control
 {

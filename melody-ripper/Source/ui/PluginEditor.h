@@ -18,7 +18,7 @@ public:
     Sheet& getSheet() { return stage.sheet; }
     void pressSpin() { stage.spin.onClick(); }
     void spinFlash (float t) { stage.spin.burst = t; stage.spin.seed = 7; stage.spin.repaint(); }
-    void showTweak (bool on) { stage.tweak.showing = on; if (on) { stage.tweak.setVisible (true); stage.tweak.toFront (false); } }
+    void showTweak (bool on) { stage.tweak.showing = on; stage.tweak.slide = on ? 1.0f : 0.0f; stage.tweak.setVisible (on); if (on) stage.tweak.toFront (false); }
     float mood() const { return moodNow; }
     void getRhythmForTest (bool open) { stage.tiles.setVisible (open); if (open) stage.tiles.toFront (false); }
     void showTab (int i) { stage.tweak.tab = i; stage.showTab(); stage.tweak.repaint(); }
@@ -51,13 +51,15 @@ private:
         Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood;
         // the drawer
         Field source, length, voicing, tChordSnd, tInstr, tMood, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
-        Segment speed, tabs; Mixer hear; Fader fader;
+        Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;
         Dome resetKnobs, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
         std::map<juce::String, std::unique_ptr<Knob>> mk, tk;      // knobs on the front, and knobs in the drawer, by parameter
         struct Box { int part; juce::Rectangle<int> r; };
         std::vector<Box> boxes;                                    // the three panels under the rolls
         void placeDock();
+        void placeSimple();
+        int dockTop() const;
         void placeTweak();
         Knob* knobAt (std::map<juce::String, std::unique_ptr<Knob>>&, const juce::String& id, juce::Rectangle<int> r, bool show);
         Ticket ticket;
@@ -77,7 +79,7 @@ private:
     Stage stage;
     std::unique_ptr<juce::TooltipWindow> tips;
     float toastHold = 0, moodNow = 0, moodShown = -9, sinceTint = 1; int slice = -1;
-    int openedAt = 0, seen = -1, themeNow = -1, paramSig = 0;
+    int uiSeen = -1, openedAt = 0, seen = -1, themeNow = -1, paramSig = 0;
     bool spinChords = false, spinMelody = false;
     double lastTime = 0; float late = 0.016f; bool easy = false; double easyUntil = 0;
     juce::ComponentPeer* lastPeer = nullptr;

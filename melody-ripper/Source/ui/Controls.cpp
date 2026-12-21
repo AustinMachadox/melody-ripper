@@ -158,6 +158,49 @@ void Dome::paint (juce::Graphics& g)
     for (auto& l : lines) g.drawText (l, box.removeFromTop (lh), J::centred);
 }
 
+void Rotary::paint (juce::Graphics& g)
+{
+    begin (*this);
+    const int pos = state ? state() : 0;
+    auto r = getLocalBounds().toFloat().reduced (2.0f);
+    plate (g, r, 9.0f, 1.0f);
+    const auto c = juce::Point<float> (r.getCentreX(), r.getBottom() - r.getHeight() * 0.40f);
+    const float rad = juce::jmin (r.getWidth() * 0.27f, 22.0f);
+    const float angs[2] = { -2.35f, -0.79f };
+    g.setFont (bold (8.5f));
+    for (int i = 0; i < 2; ++i)
+    {
+        const float ax = std::cos (angs[i]), ay = std::sin (angs[i]);
+        g.setColour (finish().pale.withAlpha (i == pos ? 1.0f : 0.5f));
+        g.drawLine (c.x + ax * (rad + 6), c.y + ay * (rad + 6), c.x + ax * (rad + 10), c.y + ay * (rad + 10), 1.6f);
+        g.drawText (i == 0 ? left : right, juce::Rectangle<float> (i == 0 ? r.getX() + 5 : r.getX() + r.getWidth() * 0.6f, r.getY() + 4, i == 0 ? r.getWidth() * 0.62f : r.getWidth() * 0.4f - 5, 12), i == 0 ? J::centredLeft : J::centredRight);
+    }
+    // 3D: a shadow on the plate, a knurled skirt, a lit dome, and a sunken cap
+    for (int k = 3; k >= 1; --k) { g.setColour (juce::Colours::black.withAlpha (0.16f)); g.fillEllipse (juce::Rectangle<float> (rad * 2.25f + k * 2.5f, rad * 2.25f + k * 2.5f).withCentre (c.translated (1.5f, 4.0f))); }
+    const float sk = rad * 1.14f;
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff9b7a48), c.x - sk, c.y - sk, juce::Colour (0xff2c1a0c), c.x + sk, c.y + sk, false));
+    g.fillEllipse (juce::Rectangle<float> (sk * 2, sk * 2).withCentre (c));
+    for (int k = 0; k < 28; ++k)
+    {
+        const float t = k * 6.2832f / 28.0f, ca = std::cos (t), sa = std::sin (t);
+        g.setColour (juce::Colour (0xff1e1208).withAlpha (0.55f)); g.drawLine (c.x + ca * sk * 0.9f, c.y + sa * sk * 0.9f, c.x + ca * sk, c.y + sa * sk, 1.2f);
+    }
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffff6dc), c.x - rad * 0.45f, c.y - rad * 0.55f, juce::Colour (0xff9c8256), c.x + rad * 0.8f, c.y + rad * 0.9f, true));
+    g.fillEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c));
+    g.setColour (juce::Colour (0xff5a4128).withAlpha (0.8f)); g.drawEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c), 1.0f);
+    const float cap = rad * 1.32f;
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffbfa874), c.x, c.y - cap * 0.5f, juce::Colour (0xfffbf0d2), c.x, c.y + cap * 0.5f, false));
+    g.fillEllipse (juce::Rectangle<float> (cap, cap).withCentre (c));
+    g.setColour (juce::Colour (0xff6b5030).withAlpha (0.7f)); g.drawEllipse (juce::Rectangle<float> (cap, cap).withCentre (c), 0.8f);
+    // the pointer: a dark groove with a light edge under it
+    const float a = angs[pos], px = std::cos (a), py = std::sin (a);
+    g.setColour (juce::Colours::white.withAlpha (0.7f)); g.drawLine (c.x + px * rad * 0.3f, c.y + py * rad * 0.3f + 1.2f, c.x + px * rad * 0.98f, c.y + py * rad * 0.98f + 1.2f, 3.2f);
+    g.setColour (juce::Colour (0xff3a2412)); g.drawLine (c.x + px * rad * 0.3f, c.y + py * rad * 0.3f, c.x + px * rad * 0.98f, c.y + py * rad * 0.98f, 3.2f);
+    // a highlight where the light catches the dome
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.55f), c.x - rad * 0.5f, c.y - rad * 0.62f, juce::Colours::white.withAlpha (0.0f), c.x - rad * 0.1f, c.y - rad * 0.2f, true));
+    g.fillEllipse (juce::Rectangle<float> (rad * 1.0f, rad * 0.7f).withCentre (c.translated (-rad * 0.42f, -rad * 0.62f)));
+}
+
 void Lamp::paint (juce::Graphics& g)
 {
     begin (*this);

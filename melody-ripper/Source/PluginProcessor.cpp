@@ -96,11 +96,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     number ("basstreble", "Bass treble", 0, 100, 25);
     number ("bassoct", "Bass octave", 0, 2, 1);
     {   StringArray rolls { "Partner colour", "Same as the window" }; for (const auto& f : look::finishes()) rolls.add (f.name); choice ("rollcolour", "Piano roll colour", rolls, 0); }
-    choice ("colourlevel", "How much colour", { "Full colour", "Balanced", "Minimal", "None" }, 1);
+    choice ("colourlevel", "How much colour", { "Full colour", "Balanced", "Minimal", "None" }, 0);
     {   // a colour for each genre, or leave it to follow the music
         StringArray tints { "Follow the music" }; for (const auto& f : look::finishes()) tints.add (f.name);
         for (size_t i = 0; i < genres().size(); ++i) choice (("gc" + juce::String ((int) i)).toRawUTF8(), "Genre colour", tints, 0);
     }
+    choice ("uimode", "Screen", { "Simple", "Detailed" }, 0);
     return l;
 }
 
@@ -112,7 +113,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
     genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed"); strumP = get ("strum"); chumanP = get ("chuman"); driveP = get ("bassdrive"); for (int k = 0; k < 3; ++k) for (int i = 0; i < numFx; ++i) fxP[(size_t) k][(size_t) i] = get ((juce::String ("fx") + "cmb"[k] + fxDefs()[(size_t) i].id).toRawUTF8()); moodP = get ("mood"); trebleP = get ("basstreble"); bassOctP = get ("bassoct");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
-    for (auto* id : { "theme", "chords", "barsper", "richness" }) get (id);
+    for (auto* id : { "theme", "chords", "barsper", "richness", "uimode" }) get (id);
 
     library(); flow (0, 0, 0, 0, false);       // build the tables now, not on the audio thread
     const juce::ScopedLock sl (modelLock);
@@ -125,6 +126,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
 int MelodyRipperProcessor::param (const char* id) const
 {
     for (const auto& r : raw) if (std::strcmp (r.first, id) == 0) return readInt (r.second);
+    if (auto* p = apvts.getRawParameterValue (id)) return readInt (p);       // colours, genre colours and the like are read straight from the tree
     jassertfalse;
     return 0;
 }

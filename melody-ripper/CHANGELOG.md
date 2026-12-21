@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- New ESSENTIALS / STUDIO switch (small 3D knob between Spin and Rip all). Opens on ESSENTIALS: big rolls and plain dropdowns, no knobs. STUDIO is the full screen.
+- Fixed: the Piano roll colour, How much colour and Genre colour settings were never read, so they did nothing. They work now. Full colour is the default and has a stronger gradient.
+- The Tweak drawer opens instantly (no slide), to stop it feeling stuck. Not verified in FL.
+
 ## 1.3.0
 - New main screen: Melody, Chords and Bass each get their own panel under the rolls, with its own Spin button. Only the parts that are on are shown.
 - Drag the bar between two piano rolls to make one bigger and the others smaller.

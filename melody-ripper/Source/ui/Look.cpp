@@ -40,7 +40,12 @@ Finish rotated (const Finish& f, float shift, float sat)
 
 Finish tinted (const Finish& f, int level)
 {
-    if (level <= 0) return f;
+    if (level <= 0)
+    {   // full colour still gets a sweep of hue and light from top to bottom, so nothing looks flat
+        Finish o = f;
+        o.hi = f.hi.withRotatedHue (-0.025f).brighter (0.18f); o.lo = f.lo.withRotatedHue (0.045f); o.deep = f.deep.withRotatedHue (0.09f).withMultipliedSaturation (1.2f);
+        return o;
+    }
     // the panels give up their colour first; the lettering, highlights and notes keep theirs
     const float panel[] = { 0.0f, 0.78f, 0.92f, 1.0f }, mark[] = { 0.0f, 0.0f, 0.35f, 1.0f }, dark[] = { 0.0f, 0.10f, 0.20f, 0.0f };
     const int i = juce::jmin (3, level);
