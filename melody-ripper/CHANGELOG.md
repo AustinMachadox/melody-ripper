@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1
+
+- Opens with Chords, Melody and Bass all on, so something plays straight away.
+- The ? page now has a Start here guide.
+- Studio: each lane has its own sound dropdown, a volume slider and the dice, like Essentials.
+- Select bars in the melody lane and a dice appears: it spins only those bars and leaves the rest alone. Undo brings the old bars back.
+- Space bar plays and stops the preview once you have clicked in the plugin.
+
 ## 1.5.0
 
 - Audio drag-out: an Audio tile next to Rip all. Drag it into your song to get a WAV of one loop of the built-in sounds, looping cleanly. A click saves it to the Desktop.

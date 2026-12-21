@@ -12,11 +12,13 @@ public:
     ~MelodyRipperEditor() override;
     void paint (juce::Graphics&) override {}
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;        // the space bar plays and stops the built-in preview
 
     // Used by the tests and the preview renderer to run the interface without a message loop.
     void step (float dt);
     Sheet& getSheet() { return stage.sheet; }
     void pressSpin() { stage.spin.onClick(); }
+    void selectBarsForTest (int lane, int a, int b) { stage.roll.setSelectMode (true); stage.roll.selectBars (lane, a, b); stage.placeLanes(); }
     void spinFlash (float t) { stage.spin.burst = t; stage.spin.seed = 7; stage.spin.repaint(); }
     void showTweak (bool on) { stage.tweak.showing = on; stage.tweak.slide = on ? 1.0f : 0.0f; stage.tweak.setVisible (on); if (on) stage.tweak.toFront (false); }
     float mood() const { return moodNow; }
@@ -52,7 +54,7 @@ private:
         // the drawer
         Field source, length, voicing, tChordSnd, tInstr, tMood, tFlair, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;
-        Dome resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
+        Dome spinBars, resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
         std::map<juce::String, std::unique_ptr<Knob>> mk, tk;      // knobs on the front, and knobs in the drawer, by parameter
         struct Box { int part; juce::Rectangle<int> r; };
@@ -63,6 +65,7 @@ private:
         void placeTweak();
         Knob* knobAt (std::map<juce::String, std::unique_ptr<Knob>>&, const juce::String& id, juce::Rectangle<int> r, bool show);
         Ticket ticket, audio;
+        LaneVol volMel, volChord, volBass;
         juce::String toast;
     };
 

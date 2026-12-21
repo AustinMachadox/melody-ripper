@@ -43,7 +43,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     choice ("genre", "Genre", genreNames, 0);
     choice ("theme", "Finish", { "Ocean", "Purple", "Pink", "Red", "Orange", "Gold", "Green", "Teal", "Mono", "Follows the music" }, 9);
     choice ("source", "Chords from", { "Played chord", "Progression" }, 1);
-    number ("parts", "Parts", 1, 7, Chords);
+    number ("parts", "Parts", 1, 7, Chords | Melody | Bass);
     choice ("key", "Key", keys, 0);
     choice ("scale", "Scale", scaleNames, 0);
     number ("density", "Notes", 0, 100, 60);
@@ -759,6 +759,34 @@ void MelodyRipperProcessor::setMelody (const std::vector<Note>& notes)
     const juce::ScopedLock sl (modelLock);
     clip.numMelody = juce::jmin (maxMelody, (int) notes.size());
     for (int i = 0; i < clip.numMelody; ++i) clip.melody[(size_t) i] = notes[(size_t) i];
+    model.keep = true;
+    publish();
+}
+
+void MelodyRipperProcessor::respinBars (int firstBar, int lastBar)
+{
+    pushUndo();
+    const juce::ScopedLock sl (modelLock);
+    if (clip.numProg == 0) return;
+    auto fresh = std::make_unique<Clip> (clip);
+    auto s = settings();
+    s.seed = 1 + juce::Random::getSystemRandom().nextInt (9999);
+    generateMelody (s, *fresh);
+    const double from = juce::jmin (firstBar, lastBar) * 4.0, to = juce::jmin (clip.beats, (juce::jmax (firstBar, lastBar) + 1) * 4.0);
+    std::vector<Note> out;
+    for (int i = 0; i < clip.numMelody; ++i)
+    {
+        const auto& n = clip.melody[(size_t) i];
+        if (n.start < from - 1e-6 || n.start >= to - 1e-6) out.push_back (n);
+    }
+    for (int i = 0; i < fresh->numMelody; ++i)
+    {
+        Note n = fresh->melody[(size_t) i];
+        if (n.start >= from - 1e-6 && n.start < to - 1e-6) { n.length = juce::jmin (n.length, to - n.start); if (n.length > 0.02 && (int) out.size() < maxMelody) out.push_back (n); }
+    }
+    std::stable_sort (out.begin(), out.end(), [] (const Note& x, const Note& y) { return x.start < y.start; });
+    clip.numMelody = (int) out.size();
+    for (int i = 0; i < clip.numMelody; ++i) clip.melody[(size_t) i] = out[(size_t) i];
     model.keep = true;
     publish();
 }

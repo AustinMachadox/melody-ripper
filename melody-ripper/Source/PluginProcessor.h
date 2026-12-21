@@ -88,6 +88,7 @@ public:
     void removeSlot (int slot);
     void toggleLock (int slot);
     void setKeepMelody (bool);
+    void respinBars (int firstBar, int lastBar);   // new notes for just these bars of the melody; the rest stays
     void setMelody (const std::vector<Note>&);      // hand edit: turns Keep on
     std::vector<theory::ProgChord> alternatives (int slot) const;   // [0] is the chord itself
 

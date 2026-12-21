@@ -302,6 +302,21 @@ void Knob::paint (juce::Graphics& g)
     else                   engrave (g, name, lab, text (14.5f), J::centred, 0.92f);
 }
 
+void LaneVol::paint (juce::Graphics& g)
+{
+    begin (*this);
+    if (prm == nullptr) return;
+    const float v = prm->getValue();
+    const auto b = getLocalBounds().toFloat();
+    const float cy = b.getCentreY(), x0 = 12.0f, x1 = b.getWidth() - 12.0f, tx = x0 + v * (x1 - x0);
+    const juce::Rectangle<float> groove (x0, cy - 4.0f, x1 - x0, 8.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (groove.expanded (1.5f), 5.0f);
+    g.setColour (finish().deep); g.fillRoundedRectangle (groove, 4.0f);
+    g.setColour (finish().accent.interpolatedWith (juce::Colours::white, 0.2f)); g.fillRoundedRectangle (groove.withRight (tx), 4.0f);
+    knob (g, { tx, cy }, 9.0f);
+    if (hover) engrave (g, juce::String (juce::roundToInt (prm->convertFrom0to1 (v))) + "%", b.withTrimmedLeft (b.getWidth() * 0.45f).withTop (b.getY() - 12.0f).withHeight (13.0f), text (11.5f), J::centredRight, 0.95f);
+}
+
 // ==================================================================== choices
 void Segment::tick (float dt)
 {

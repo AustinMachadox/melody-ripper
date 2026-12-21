@@ -22,6 +22,9 @@ public:
     void selectBars (int lane, int a, int b) { selLane = lane; selA = a; selB = b; repaint(); }
     bool selectMode() const { return selMode; }
     bool hasSelection() const { return selA >= 0; }
+    int selectedLane() const { return selLane; }
+    int selectedFirst() const { return juce::jmin (selA, selB); }
+    int selectedLast() const { return juce::jmax (selA, selB); }
     bool copyBars();                                        // remember the selected bars, in the lane they were picked in
     bool pasteBars();                                       // put them down starting at the selected bar
     bool hasCopy() const { return board.lane >= 0; }

@@ -195,20 +195,21 @@ void Sheet::paint (juce::Graphics& g)
     if (current == Page::Help)
     {
         const float w = ((float) getWidth() - 100) / 3;
-        helpText (g, { 28, 72, w, 400 }, "Make something", {
-            "Pick a genre and press Spin until a progression grabs you. Padlock the chords you love and spin the rest.",
-            "Drag any note up, down or sideways, or pull its end to stretch it. Click to add one, right-click to take one out.",
-            "Click a part's name to hear it alone, or its speaker to add it to the mix. Hold the speaker to set how loud it is.",
-            "Drag the Rip plate into your song. You get whatever is switched on." }, true);
+        helpText (g, { 28, 72, w, 400 }, "Start here", {
+            "Pick a genre at the top. The key and scale can stay as they are.",
+            "Press the big Spin button. Each spin gives new chords, a new melody and a new bass line. Keep spinning until something grabs you.",
+            "Press play to hear it. Click a part's name to hear it alone, or its speaker to add it to the mix.",
+            "Not quite right? Click the dice in one lane to spin only that part, or use the dropdowns under the rolls to change its mood and feel.",
+            "Drag Rip all into your song for the MIDI, or Audio for a WAV of how it sounds." }, true);
         helpText (g, { 50 + w, 72, w, 400 }, "Play it through your synth in FL", {
             "Open this plugin's wrapper settings (the gear) and set the MIDI output port to 1.",
             "Open your synth's wrapper settings and set its MIDI input port to 1.",
-            "Here, set Sound to Off so you only hear your synth.",
+            "In a lane's header, set Sound to Off so you only hear your synth.",
             "Press play in FL." }, true);
         helpText (g, { 72 + 2 * w, 72, w, 400 }, "Good to know", {
+            "Essentials keeps things simple. Flip the switch to Studio for every knob, and Runs for little piano and guitar flourishes.",
+            "Each lane has its own sound, volume and dice at the top right. Drag any note, click to add one, right-click to remove one.",
             "The colour follows the music: dusky for dark chords, golden for bright ones. Tweak can fix it to one colour.",
-            "The bass plays a line that suits your genre. Choose another sound or feel in its lane.",
-            "In Tweak, set \"Chords from\" to My keyboard and it plays along with whatever you hold.",
             "Undo goes back a hundred steps.",
             "Grand piano: Salamander by Alexander Holm, CC BY 3.0. Basses: PBF and D. Smolken, public domain." }, false);
     }

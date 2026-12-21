@@ -100,6 +100,24 @@ private:
     juce::uint32 lastWheel = 0;
 };
 
+// A small volume slider that lives in a lane's header.
+struct LaneVol : Control
+{
+    void init (MelodyRipperProcessor& p, const char* paramId) { proc = &p; prm = p.apvts.getParameter (paramId); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override { if (proc) proc->pushUndo(); if (prm) prm->beginChangeGesture(); setFrom (e.x); }
+    void mouseDrag (const juce::MouseEvent& e) override { setFrom (e.x); }
+    void mouseUp (const juce::MouseEvent&) override { if (prm) prm->endChangeGesture(); }
+    void mouseDoubleClick (const juce::MouseEvent&) override { if (prm) { prm->setValueNotifyingHost (prm->getDefaultValue()); repaint(); } }
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { if (prm) { prm->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, prm->getValue() + w.deltaY * 0.1f)); repaint(); } }
+    void refresh() { if (prm && ! juce::approximatelyEqual (prm->getValue(), shown)) { shown = prm->getValue(); repaint(); } }
+private:
+    void setFrom (int x) { if (! prm) return; prm->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, (float) (x - 12) / juce::jmax (1.0f, (float) getWidth() - 24.0f))); repaint(); }
+    MelodyRipperProcessor* proc = nullptr;
+    juce::RangedAudioParameter* prm = nullptr;
+    float shown = -1.0f;
+};
+
 // A few choices side by side, with a plate that slides to the one in use.
 struct Segment : Control
 {
