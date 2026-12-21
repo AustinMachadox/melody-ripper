@@ -7,6 +7,28 @@ static void drawIcon (juce::Graphics& g, Dome::Icon icon, juce::Rectangle<float>
 {
     const auto ce = r.getCentre(); const float s = juce::jmin (r.getWidth(), r.getHeight());
     juce::Path p;
+    if (icon == Dome::Icon::Headphones)            // clean headphones; a slash cuts through them when the part is muted
+    {
+        const float k = s * 0.235f, th = s * 0.075f;
+        const float top = ce.y - k * 0.95f, cupTop = ce.y + k * 0.05f, cupH = k * 0.95f, cupW = k * 0.52f;
+        if (on) g.setColour (inkOn (finish().accent).withAlpha (0.5f));
+        juce::Path band;
+        band.startNewSubPath (ce.x - k, cupTop + cupH * 0.3f);
+        band.lineTo (ce.x - k, ce.y);
+        band.addCentredArc (ce.x, ce.y, k, ce.y - top, 0, -1.5708f, 1.5708f, false);
+        band.lineTo (ce.x + k, cupTop + cupH * 0.3f);
+        g.strokePath (band, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        for (const float sx : { -1.0f, 1.0f })
+            g.fillRoundedRectangle (juce::Rectangle<float> (cupW, cupH).withCentre ({ ce.x + sx * (k - cupW * 0.12f), cupTop + cupH * 0.5f }), cupW * 0.42f);
+        if (on)
+        {
+            const float d = k * 1.1f;
+            const juce::Point<float> a0 (ce.x - d, ce.y - d * 0.95f), a1 (ce.x + d, ce.y + d * 0.95f);
+            g.setColour (finish().accent); g.drawLine (a0.x, a0.y, a1.x, a1.y, th * 1.5f);
+            g.setColour (inkOn (finish().accent)); g.drawLine (a0.x, a0.y, a1.x, a1.y, th * 0.8f);
+        }
+        return;
+    }
     switch (icon)
     {
         case Dome::Icon::Play:
@@ -127,6 +149,27 @@ void Dome::paint (juce::Graphics& g)
     {
         g.setColour (finish().pale.withAlpha (! isEnabled() ? 0.3f : down ? 0.28f : hover ? 0.20f : 0.10f)); g.fillRoundedRectangle (r, 5);
         g.setColour (finish().pale.withAlpha (isEnabled() ? 1.0f : 0.4f)); g.setFont (bold (14)); g.drawText (label, r, J::centred);
+        return;
+    }
+    if (icon == Icon::Headphones)                  // just the icon, no button plate
+    {
+        const auto ic = finish().pale; const auto ce = r.getCentre(); const float s = juce::jmin (r.getWidth(), r.getHeight()) * 0.82f;
+        const float k = s * 0.30f, th = s * 0.085f;
+        if (hover || down) { g.setColour (ic.withAlpha (down ? 0.20f : 0.12f)); g.fillRoundedRectangle (r, 6); }
+        g.setColour (ic.withAlpha (on ? 0.38f : 0.95f));
+        const float top = ce.y - k * 0.95f, cupTop = ce.y + k * 0.05f, cupH = k * 0.95f, cupW = k * 0.52f;
+        juce::Path band;
+        band.startNewSubPath (ce.x - k, cupTop + cupH * 0.3f); band.lineTo (ce.x - k, ce.y);
+        band.addCentredArc (ce.x, ce.y, k, ce.y - top, 0, -1.5708f, 1.5708f, false);
+        band.lineTo (ce.x + k, cupTop + cupH * 0.3f);
+        g.strokePath (band, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        for (const float sx : { -1.0f, 1.0f })
+            g.fillRoundedRectangle (juce::Rectangle<float> (cupW, cupH).withCentre ({ ce.x + sx * (k - cupW * 0.12f), cupTop + cupH * 0.5f }), cupW * 0.42f);
+        if (on)
+        {
+            const float d = k * 1.15f;
+            g.setColour (ic); g.drawLine (ce.x - d, ce.y - d * 0.95f, ce.x + d, ce.y + d * 0.95f, th * 0.9f);
+        }
         return;
     }
     const auto col = colour ? colour() : finish().accent;
@@ -361,7 +404,7 @@ juce::String Mixer::hint() const
 {
     static const char* n[] = { "chords", "melody", "bass" };
     if (hot == 3) return "Hear everything";
-    if (hot >= 10) return juce::String (proc.hears (1 << (hot - 10)) ? "Take the " : "Add the ") + n[hot - 10] + (proc.hears (1 << (hot - 10)) ? " out of the mix" : " to the mix") + ". Hold and drag, or scroll, to set how loud it is. Right-click for 100%";
+    if (hot >= 10) return juce::String ("Click to add the ") + n[hot - 10] + " to the mix, right-click to take it out. Hold and drag, or scroll, to set how loud it is";
     if (hot >= 0) return juce::String ("Hear only the ") + n[hot];
     return "What you hear, spin and rip";
 }
@@ -371,7 +414,7 @@ void Mixer::mouseUp (const juce::MouseEvent& e)
     if (fade >= 0) { param (fade)->endChangeGesture(); fade = -1; if (onFade) onFade(); repaint(); return; }
     const int i = at (e.position), now = proc.parts();
     if (i < 0 || i != was || ! onPick) return;
-    const int next = i == 3 ? (int) MelodyRipperProcessor::All : i >= 10 ? now ^ (1 << (i - 10)) : 1 << i;
+    const int next = i == 3 ? (int) MelodyRipperProcessor::All : i >= 10 ? now | (1 << (i - 10)) : 1 << i;
     if (next != 0 && next != now) onPick (next);             // something always stays on
     repaint();
 }
@@ -386,7 +429,12 @@ void Mixer::mouseDown (const juce::MouseEvent& e)
 {
     pressed = at (e.position); held = 0; downY = e.position.y;
     if (pressed < 10) return;
-    if (e.mods.isPopupMenu()) { setLevel (pressed - 10, 100); pressed = -1; repaint(); return; }
+    if (e.mods.isPopupMenu())          // right-click takes the part out of the mix and greys it
+    {
+        const int now = proc.parts(), next = now & ~(1 << (pressed - 10));
+        if (next != 0 && next != now && onPick) onPick (next);
+        pressed = -1; repaint(); return;
+    }
     from = (float) proc.level (pressed - 10);
 }
 void Mixer::mouseDrag (const juce::MouseEvent& e)

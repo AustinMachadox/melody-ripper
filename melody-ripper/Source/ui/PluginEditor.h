@@ -54,7 +54,7 @@ private:
         // the drawer
         Field source, length, voicing, tChordSnd, tInstr, tMood, tFlair, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;
-        Dome spinBars, resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
+        Dome muteMel, muteChord, muteBass, spinBars, resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
         std::map<juce::String, std::unique_ptr<Knob>> mk, tk;      // knobs on the front, and knobs in the drawer, by parameter
         struct Box { int part; juce::Rectangle<int> r; };
@@ -82,7 +82,7 @@ private:
     Stage stage;
     std::unique_ptr<juce::TooltipWindow> tips;
     float toastHold = 0, moodNow = 0, moodShown = -9, sinceTint = 1; int slice = -1;
-    int uiSeen = -1, openedAt = 0, seen = -1, themeNow = -1, paramSig = 0;
+    int uiSeen = -1, openedAt = 0, seen = -1, themeNow = -1, paramSig = 0; int genreSeen = -1;
     bool spinChords = false, spinMelody = false;
     double lastTime = 0; float late = 0.016f; bool easy = false; double easyUntil = 0;
     juce::ComponentPeer* lastPeer = nullptr;

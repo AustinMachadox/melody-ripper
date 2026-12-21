@@ -68,8 +68,10 @@ public:
     bool spinsChords() const { return parts() != Melody; }
     bool hearsMelody() const { return hears (Melody); }
     void newMelody();
-    void newChords();
+    void newChords (bool melodyToo = true);          // false: the melody stays exactly as it is
     void newBass();                     // a different bass line over the same chords
+    bool muted (int part) const { return muteP[(size_t) part] != nullptr && muteP[(size_t) part]->load() > 0.5f; }
+    int mutedMask() const { return (muted (0) ? Chords : 0) | (muted (1) ? Melody : 0) | (muted (2) ? Bass : 0); }
     void spinPart (int part);           // Parts::Chords, Melody or Bass on its own
     void loadProgression (int libraryIndex, bool append);
     void setGenre (int);
@@ -189,6 +191,7 @@ private:
     std::array<std::array<std::atomic<float>*, numFx>, 3> fxP {};
     float velScale (int part) const;
     std::array<std::atomic<float>*, 3> levelP {};
+    std::array<std::atomic<float>*, 3> muteP {};      // a part can be silenced here without leaving the mix
     std::array<std::atomic<float>*, 15> genP {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MelodyRipperProcessor)

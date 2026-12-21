@@ -122,7 +122,7 @@ void Roll::update (const View& v, bool spinChords, bool spinMelody)
     if (grabbed >= 0 || mode == Mode::Erase) return;
     const bool holding = mode == Mode::Chord || mode == Mode::HandMove || mode == Mode::HandStretch;
     if (spinChords) { oldChords = chords; oldLow = low; rollC = 0; }
-    if (spinMelody) { oldNotes = notes; rollM = 0; }
+    if (spinMelody) { oldNotes = notes; rollM = 0; if (! barsOnly) animA = animB = -1; barsOnly = false; }
     view = v;
     notes.assign (v.clip.melody.begin(), v.clip.melody.begin() + v.clip.numMelody);
     while (! notes.empty() && notes.back().start >= v.clip.beats) notes.pop_back();
@@ -233,7 +233,9 @@ void Roll::drawMelody (juce::Graphics& g, const std::vector<Note>& set, float t)
     for (const auto& n : set)
     {
         auto r = noteBounds (n, l);
-        if (t < 1) r = r.translated (0, (&set == &oldNotes ? -columnRoll (n.start, t) : 1.0f - columnRoll (n.start, t)) * l.r.getHeight() * 1.1f);
+        const bool rolls = animA < 0 || (n.start >= animA * 4.0 - 1e-6 && n.start < (animB + 1) * 4.0 - 1e-6);
+        if (t < 1 && ! rolls && &set == &oldNotes) continue;                      // bars that were not spun stay put
+        if (t < 1 && rolls) r = r.translated (0, (&set == &oldNotes ? -columnRoll (n.start, t) : 1.0f - columnRoll (n.start, t)) * l.r.getHeight() * 1.1f);
         if (r.getBottom() < l.r.getY() || r.getY() > l.r.getBottom()) continue;
         drawNote (g, n, r, 0, false);
     }

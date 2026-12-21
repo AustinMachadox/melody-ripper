@@ -21,7 +21,7 @@ struct Control : juce::Component, Hinted, juce::TooltipClient
 struct Dome : Control
 {
     juce::String sub;                     // a quiet second line
-    enum class Icon { None, Play, Undo, Redo, Plus, Minus, Help, Tweak, Drop };
+    enum class Icon { None, Play, Undo, Redo, Plus, Minus, Help, Tweak, Drop, Headphones };
     juce::String label;
     Icon icon = Icon::None;
     float radius = 20.0f, fontSize = 24.0f, margin = 10.0f;

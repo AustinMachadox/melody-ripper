@@ -22,6 +22,7 @@ public:
     void selectBars (int lane, int a, int b) { selLane = lane; selA = a; selB = b; repaint(); }
     bool selectMode() const { return selMode; }
     bool hasSelection() const { return selA >= 0; }
+    void animateMelodyBars (int a, int b) { animA = juce::jmin (a, b); animB = juce::jmax (a, b); barsOnly = true; }
     int selectedLane() const { return selLane; }
     int selectedFirst() const { return juce::jmin (selA, selB); }
     int selectedLast() const { return juce::jmax (selA, selB); }
@@ -106,6 +107,7 @@ private:
     int customFor = -1, divider = -1;                         // lanes sized by hand for this mix of parts
     int dividerAt (float y) const;
     float rollM = 1, rollC = 1;
+    int animA = -1, animB = -1; bool barsOnly = false;          // when only some bars of the melody were spun, only those roll
     bool playing = false, dirty = true, bedDirty = true, started = false;
     double beat = 0;
     juce::uint64 bedKey = 0;

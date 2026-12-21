@@ -105,6 +105,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     choice ("uimode", "Screen", { "Simple", "Detailed" }, 0);
     choice ("chordmood", "Chord mood", StringArray (moodNames().data(), (int) moodNames().size()), 0);
     choice ("flair", "Runs and flourishes", { "Off", "Auto", "Some", "Lots" }, 0);
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "mutechords", 1 }, "Mute chords", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "mutemelody", 1 }, "Mute melody", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "mutebass", 1 }, "Mute bass", false));
     return l;
 }
 
@@ -117,6 +120,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
     for (auto* id : { "theme", "chords", "barsper", "richness", "uimode", "chordmood", "flair" }) get (id);
+    muteP = { get ("mutechords"), get ("mutemelody"), get ("mutebass") };
 
     library(); flow (0, 0, 0, 0, false);       // build the tables now, not on the audio thread
     const juce::ScopedLock sl (modelLock);
@@ -577,22 +581,22 @@ void MelodyRipperProcessor::newBass()
     pushUndo();
     const juce::ScopedLock sl (modelLock);
     setParam ("bassseed", (float) ((param ("bassseed") + 1 + juce::Random::getSystemRandom().nextInt (9998)) % 10000));
-    rebuild (true);
+    rebuild (false);                // a new bass never touches the melody
     syncSigs();
 }
 
 void MelodyRipperProcessor::spinPart (int part)
 {
-    if (part == Bass) newBass(); else if (part == Melody) newMelody(); else newChords();
+    if (part == Bass) newBass(); else if (part == Melody) newMelody(); else newChords (false);       // the dice on the chords lane spin only the chords
 }
 
-void MelodyRipperProcessor::newChords()
+void MelodyRipperProcessor::newChords (bool melodyToo)
 {
     pushUndo();
     const juce::ScopedLock sl (modelLock);
     setParam ("progseed", (float) ((param ("progseed") + 1 + juce::Random::getSystemRandom().nextInt (9998)) % 10000));
     pickProgression();
-    rebuild (true);
+    rebuild (melodyToo);
     syncSigs();
 }
 
@@ -1130,6 +1134,7 @@ void MelodyRipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     synthMidi.clear();
     auto noteOn = [&] (int pitch, int vel, int at, int ch)
     {
+        if (muted (juce::jlimit (0, 2, ch - 1))) return;                 // a muted part stays silent, here and in the other plugin
         const float lev = levelP[(size_t) juce::jlimit (0, 2, ch - 1)]->load() / 100.0f;        // what goes to other plugins carries the level as loudness
         vel = juce::jlimit (1, 127, juce::roundToInt ((float) vel * velScale (ch - 1)));
         midi.addEvent (juce::MidiMessage::noteOn (1, pitch, (juce::uint8) juce::jlimit (1, 127, juce::roundToInt ((float) vel * lev))), at);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.2
+
+- A light note beside the genre box shows a good tempo range for that genre.
+- Bottom mixer: left-click adds a part to the mix, right-click takes it out.
+- Spinning selected bars only animates those bars.
+- The chords and bass dice leave the melody alone.
+- Each lane has a headphone mute button next to its volume slider. It silences that part in the built-in sound and the MIDI out.
+- Clearer hover text on the lane dice.
+
 ## 1.5.1
 
 - Opens with Chords, Melody and Bass all on, so something plays straight away.
