@@ -47,6 +47,7 @@ struct GenSettings
     bool spicy = false;                             // one spin in four: a looser, more surprising idea
     int flair = 0;                                  // little runs and flourishes: 0 off, 1 as the genre likes, 2 some, 3 lots
     bool noFlair = false;                           // used while choosing the best of several tunes
+    int endings = 0;                                // 0 off, 1 sometimes, 2 often: the end of a phrase gets its own little fill
 };
 
 struct Genre
@@ -67,6 +68,9 @@ const juce::StringArray& chordStyles();
 
 // Both are allocation-free and deterministic: same settings in, same notes out.
 void generateMelody (const GenSettings&, Clip&);
+// A second voice that follows the melody through the scale: mode 1 a third above, 2 a sixth below, 3 an octave above. The scale mask is relative to the key
+std::vector<Note> harmonyFor (const Clip&, int mode, int scaleMask, int key);
+void addHarmony (const Clip&, int mode, int scaleMask, int key, std::vector<Note>& out);        // adds to the end, without making a new list
 void voiceChords (const GenSettings&, Clip&);
 void writeBass (const GenSettings&, Clip&);
 const juce::StringArray& bassFeels();

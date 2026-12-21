@@ -50,11 +50,11 @@ private:
         MelodyRipperProcessor& proc;
         Reels reels; Roll roll; Tiles tiles; Tweak tweak; Sheet sheet;
         // the front of the plugin
-        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood, cMood, cRate, bassOct, melRange, melNotes, flair;
+        Field genre, key, scale, song, rich, chordSnd, melSound, bassSound, bassFeel, rhythm, mSource, mLength, mVoicing, melInstr, mood, cMood, cRate, bassOct, melRange, melNotes, flair, harmony, endings;
         // the drawer
-        Field source, length, voicing, tChordSnd, tInstr, tMood, tFlair, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
+        Field source, length, voicing, tChordSnd, tInstr, tMood, tFlair, tHarmony, tEndings, tGenreSounds, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;
-        Dome muteMel, muteChord, muteBass, spinBars, resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
+        Dome heart, vary, muteMel, muteChord, muteBass, spinBars, resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
         std::map<juce::String, std::unique_ptr<Knob>> mk, tk;      // knobs on the front, and knobs in the drawer, by parameter
         struct Box { int part; juce::Rectangle<int> r; };
@@ -80,6 +80,7 @@ private:
     look::Finish colours;
     View view;
     Stage stage;
+    WelcomeTip welcome;
     std::unique_ptr<juce::TooltipWindow> tips;
     float toastHold = 0, moodNow = 0, moodShown = -9, sinceTint = 1; int slice = -1;
     int uiSeen = -1, openedAt = 0, seen = -1, themeNow = -1, paramSig = 0; int genreSeen = -1;

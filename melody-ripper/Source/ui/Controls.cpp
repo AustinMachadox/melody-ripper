@@ -7,6 +7,16 @@ static void drawIcon (juce::Graphics& g, Dome::Icon icon, juce::Rectangle<float>
 {
     const auto ce = r.getCentre(); const float s = juce::jmin (r.getWidth(), r.getHeight());
     juce::Path p;
+    if (icon == Dome::Icon::Heart)                 // a heart: filled when the melody is saved
+    {
+        const float k = s * 0.2f;
+        p.startNewSubPath (ce.x, ce.y + k * 1.15f);
+        p.cubicTo (ce.x - k * 2.3f, ce.y - k * 0.2f, ce.x - k * 1.0f, ce.y - k * 1.8f, ce.x, ce.y - k * 0.6f);
+        p.cubicTo (ce.x + k * 1.0f, ce.y - k * 1.8f, ce.x + k * 2.3f, ce.y - k * 0.2f, ce.x, ce.y + k * 1.15f);
+        p.closeSubPath();
+        if (on) g.fillPath (p); else g.strokePath (p, juce::PathStrokeType (s * 0.075f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        return;
+    }
     if (icon == Dome::Icon::Headphones)            // clean headphones; a slash cuts through them when the part is muted
     {
         const float k = s * 0.235f, th = s * 0.075f;
@@ -612,4 +622,18 @@ void Ticket::paint (juce::Graphics& g)
     g.setFont (display (labelSize)); g.drawText (label, r.withTrimmedBottom (r.getHeight() * 0.36f).translated (0, 4), J::centred);
     g.setColour (finish().accent.withAlpha (ease));
     g.setFont (text (subSize)); g.drawText (sub, r.withTrimmedTop (r.getHeight() * 0.54f).translated (0, -4), J::centred);
+}
+
+void WelcomeTip::paint (juce::Graphics& g)
+{
+    begin (*this);
+    const auto r = getLocalBounds().toFloat().reduced (6.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (r.translated (0, 3.0f), 12.0f);
+    g.setColour (finish().deep.withAlpha (0.97f)); g.fillRoundedRectangle (r, 12.0f);
+    g.setColour (finish().accent.withAlpha (0.8f)); g.drawRoundedRectangle (r.reduced (0.75f), 12.0f, 1.5f);
+    auto t = r.reduced (22.0f, 14.0f);
+    g.setColour (finish().pale); g.setFont (display (22)); g.drawText ("Start here", t.removeFromTop (30.0f), juce::Justification::centredLeft);
+    g.setFont (bold (15.5f)); g.setColour (finish().pale.withAlpha (0.92f));
+    g.drawFittedText ("1. Pick a genre and press Spin.\n2. Press play to hear it.\n3. Drag Rip all into your synth's piano roll in FL.\nThe ? button has the full guide.", t.removeFromTop (92.0f).toNearestInt(), juce::Justification::topLeft, 5);
+    g.setFont (bold (12.5f)); g.setColour (finish().pale.withAlpha (0.55f)); g.drawText ("Click to close. This only shows once.", t, juce::Justification::bottomRight);
 }

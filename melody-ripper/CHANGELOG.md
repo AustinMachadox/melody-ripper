@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0
+
+- Heart button: save the melody you are hearing, and right-click it to bring a saved one back. Saved melodies live in the project.
+- Vary: keeps the melody and changes a few notes.
+- Harmony: a second voice (3rd above, 6th below or octave) that plays and exports with the melody and shows lighter in the same lane.
+- Endings: gives the end of a phrase its own little fill. Off by default.
+- Genre sounds can be switched to Keep mine in Tweak, so changing genre leaves your sounds alone.
+- Select bars in the chords or bass lane and a dice spins just those bars.
+- Double-click a lane name to make that lane big and hide the others. They keep playing. Double-click again to bring them back.
+- A short Start here tip shows once, the first time the plugin is ever opened on a computer.
+
 ## 1.5.4
 
 - Picking a genre now also picks chord and melody sounds that suit it (for example Rhodes-style keys for Lo-fi and R&B, bells over Trap and Drill, a super saw lead for EDM, an organ lead for House and Gospel, strings for Cinematic). You can still change them afterwards. Experimental leaves your sounds alone.

@@ -43,11 +43,13 @@ public:
 
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
-    void mouseExit (const juce::MouseEvent&) override { hotNote = hotChord = hotLow = -1; ghost = {}; hover = false; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hotHeader = -1; hotNote = hotChord = hotLow = -1; ghost = {}; hover = false; repaint(); }
     using Parts = MelodyRipperProcessor::Parts;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    int headerAt (juce::Point<float>) const;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
@@ -104,7 +106,7 @@ private:
     int mLow = 60, mHigh = 78, cLow = 48, cHigh = 72, bLow = 28, bHigh = 44;
     std::vector<int> gaps;                         // semitones to the nearest note sounding with each chord note
     std::array<float, 3> share { 0, 1, 0 }, custom { 0, 1, 0 };
-    int customFor = -1, divider = -1;                         // lanes sized by hand for this mix of parts
+    int customFor = -1, divider = -1, hotHeader = -1;                         // lanes sized by hand for this mix of parts
     int dividerAt (float y) const;
     float rollM = 1, rollC = 1;
     int animA = -1, animB = -1; bool barsOnly = false;          // when only some bars of the melody were spun, only those roll

@@ -21,17 +21,17 @@ struct Control : juce::Component, Hinted, juce::TooltipClient
 struct Dome : Control
 {
     juce::String sub;                     // a quiet second line
-    enum class Icon { None, Play, Undo, Redo, Plus, Minus, Help, Tweak, Drop, Headphones };
+    enum class Icon { None, Play, Undo, Redo, Plus, Minus, Help, Tweak, Drop, Headphones, Heart };
     juce::String label;
     Icon icon = Icon::None;
     float radius = 20.0f, fontSize = 24.0f, margin = 10.0f;
     bool quiet = false;                   // plain text buttons inside a lane
     bool diceOnly = false;                // just the tumbling dice, no words
     std::function<juce::Colour()> colour;
-    std::function<void()> onClick;
+    std::function<void()> onClick, onRightClick;        // the right one is optional
     bool on = false;
     void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override { down = true; repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu() && onRightClick) { onRightClick(); return; } down = true; repaint(); }
     void mouseUp (const juce::MouseEvent& e) override { down = false; if (fun && isEnabled() && contains (e.getPosition())) { burst = 0.0f; seed = (int) (juce::Time::getMillisecondCounter() & 0x7fffffff); } repaint(); if (isEnabled() && contains (e.getPosition()) && onClick) onClick(); }
     void enablementChanged() override { repaint(); }
     bool down = false;
@@ -98,6 +98,14 @@ private:
     float shown = -1, startValue = 0, wheelAcc = 0;
     bool dragging = false;
     juce::uint32 lastWheel = 0;
+};
+
+// The first time the plugin is ever opened, a short note on how to start. A click closes it for good.
+struct WelcomeTip : juce::Component
+{
+    std::function<void()> onDone;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override { setVisible (false); if (onDone) onDone(); }
 };
 
 // A small volume slider that lives in a lane's header.

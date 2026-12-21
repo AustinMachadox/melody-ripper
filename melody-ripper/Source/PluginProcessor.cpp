@@ -108,6 +108,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout MelodyRipperProcessor::creat
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "mutechords", 1 }, "Mute chords", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "mutemelody", 1 }, "Mute melody", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "mutebass", 1 }, "Mute bass", false));
+    choice ("genresounds", "Genre sounds", { "Pick for me", "Keep mine" }, 0);
+    choice ("endings", "Endings", { "Off", "Sometimes", "Often" }, 0);
+    choice ("harmony", "Harmony", { "Off", "3rd above", "6th below", "Octave" }, 0);
     return l;
 }
 
@@ -119,7 +122,7 @@ MelodyRipperProcessor::MelodyRipperProcessor()
     genreP = get ("genre"); sourceP = get ("source"); partsP = get ("parts"); levelP = { get ("chordvol"), get ("melvol"), get ("bassvol") }; soundP = get ("sound"); melSoundP = get ("melsound"); bassSoundP = get ("basssound"); bassFeelP = get ("bassfeel"); progSeedP = get ("progseed"); volP = get ("soundvol"); toneP = get ("tone"); bloomP = get ("bloom"); spaceP = get ("space"); instrumentP = get ("instrument"); voicingP = get ("voicing"); bassSeedP = get ("bassseed"); strumP = get ("strum"); chumanP = get ("chuman"); driveP = get ("bassdrive"); for (int k = 0; k < 3; ++k) for (int i = 0; i < numFx; ++i) fxP[(size_t) k][(size_t) i] = get ((juce::String ("fx") + "cmb"[k] + fxDefs()[(size_t) i].id).toRawUTF8()); moodP = get ("mood"); trebleP = get ("basstreble"); bassOctP = get ("bassoct");
     const char* ids[] = { "key", "scale", "custommask", "density", "leap", "gate", "swing", "repeat", "human", "lowoct", "range", "seed", "chordstyle", "bass", "rate" };
     for (size_t i = 0; i < genP.size(); ++i) genP[i] = get (ids[i]);
-    for (auto* id : { "theme", "chords", "barsper", "richness", "uimode", "chordmood", "flair" }) get (id);
+    for (auto* id : { "theme", "chords", "barsper", "richness", "uimode", "chordmood", "flair", "harmony", "key" }) get (id);
     muteP = { get ("mutechords"), get ("mutemelody"), get ("mutebass") };
 
     library(); flow (0, 0, 0, 0, false);       // build the tables now, not on the audio thread
@@ -182,7 +185,7 @@ GenSettings MelodyRipperProcessor::settings() const
     s.bassVariant = readInt (bassSeedP);
     s.strum = readInt (strumP); s.chordHuman = readInt (chumanP);
     s.bassOct = readInt (bassOctP) - 1;
-    applyMood (s, readInt (moodP)); s.mood = readInt (moodP); s.flair = param ("flair");
+    applyMood (s, readInt (moodP)); s.mood = readInt (moodP); s.flair = param ("flair"); s.endings = param ("endings");
     {   // the chords have a mood of their own: it loosens or tightens how the hand plays them
         static const int cm[][2] = { { 0, 0 }, { 8, 4 }, { 25, 20 }, { 18, 6 }, { 30, 14 }, { 12, 6 }, { 10, 6 }, { 14, 10 }, { 22, 8 }, { 4, 2 }, { 18, 14 }, { 12, 4 } };
         const int m = juce::jlimit (0, 11, param ("chordmood"));
@@ -209,7 +212,7 @@ std::array<int, 24> MelodyRipperProcessor::partSig() const
     s[19] = readInt (bassSeedP);
     s[20] = readInt (strumP);
     s[21] = readInt (chumanP) * 16 + param ("chordmood");
-    s[22] = readInt (moodP) * 8 + param ("flair");
+    s[22] = readInt (moodP) * 8 + param ("flair") + 64 * param ("endings");
     s[23] = readInt (bassOctP);
     return s;
 }
@@ -644,7 +647,7 @@ void MelodyRipperProcessor::setGenre (int i)
     // the sounds that suit the genre: { chords, melody } as built-in sound numbers (melody 0 = same as the chords). Experimental leaves yours alone
     static constexpr int fit[][2] = { { 5, 0 }, { 1, 0 }, { 6, 3 }, { 1, 0 }, { 6, 12 }, { 1, 0 }, { 6, 15 }, { 1, 2 }, { 5, 3 }, { 1, 0 }, { 6, 3 }, { 6, 7 },
                                       { 5, 17 }, { 6, 7 }, { 1, 0 }, { 5, 17 }, { 5, 0 }, { 5, 0 }, { 14, 0 }, { 13, 0 }, { 12, 0 }, { 6, 2 }, { 18, 5 }, { 0, 0 } };
-    if (i >= 0 && i < (int) (sizeof (fit) / sizeof (fit[0])) && fit[i][0] != 0)
+    if (param ("genresounds") == 0 && i >= 0 && i < (int) (sizeof (fit) / sizeof (fit[0])) && fit[i][0] != 0)
     {
         setParam ("sound", (float) fit[i][0]);
         setParam ("melsound", (float) (fit[i][1] == 0 ? 0 : fit[i][1] + 1));
@@ -803,6 +806,100 @@ void MelodyRipperProcessor::respinBars (int firstBar, int lastBar)
     publish();
 }
 
+// Fresh chord shapes or a fresh bass line for just these bars. The chords themselves and every other bar stay as they are
+void MelodyRipperProcessor::respinPartBars (int part, int firstBar, int lastBar)
+{
+    if (part != Chords && part != Bass) return;
+    pushUndo();
+    const juce::ScopedLock sl (modelLock);
+    if (clip.numProg == 0) return;
+    auto fresh = std::make_unique<Clip> (clip);
+    auto s = settings();
+    auto& rng = juce::Random::getSystemRandom();
+    if (part == Chords) s.chordSeed = 1 + rng.nextInt (9998); else s.bassVariant = 1 + rng.nextInt (9998);
+    voiceChords (s, *fresh);
+    const double from = juce::jmin (firstBar, lastBar) * 4.0, to = juce::jmin (clip.beats, (juce::jmax (firstBar, lastBar) + 1) * 4.0);
+    auto splice = [&] (auto& dst, int& nDst, const auto& src, int nSrc, int cap)
+    {
+        std::vector<Note> out;
+        for (int i = 0; i < nDst; ++i) { const auto& n = dst[(size_t) i]; if (n.start < from - 1e-6 || n.start >= to - 1e-6) out.push_back (n); }
+        for (int i = 0; i < nSrc; ++i) { Note n = src[(size_t) i]; if (n.start >= from - 1e-6 && n.start < to - 1e-6) { n.length = juce::jmin (n.length, to - n.start); if (n.length > 0.02 && (int) out.size() < cap) out.push_back (n); } }
+        std::stable_sort (out.begin(), out.end(), [] (const Note& x, const Note& y) { return x.start < y.start; });
+        nDst = (int) out.size();
+        for (int i = 0; i < nDst; ++i) dst[(size_t) i] = out[(size_t) i];
+    };
+    if (part == Chords) splice (clip.chords, clip.numChords, fresh->chords, fresh->numChords, (int) clip.chords.size());
+    else                splice (clip.bass, clip.numBass, fresh->bass, fresh->numBass, (int) clip.bass.size());
+    publish();
+}
+
+// ---- saved melodies: a heart keeps the one you are hearing, so a good one is never lost in the spinning
+static juce::String melodyText (const Clip& c)
+{
+    juce::String s;
+    for (int i = 0; i < c.numMelody; ++i) { const auto& n = c.melody[(size_t) i]; s << n.pitch << "," << juce::String (n.start, 4) << "," << juce::String (n.length, 4) << "," << n.velocity << ";"; }
+    return s;
+}
+bool MelodyRipperProcessor::melodyIsSaved() const
+{
+    const juce::ScopedLock sl (modelLock);
+    return clip.numMelody > 0 && favs.contains (melodyText (clip));
+}
+void MelodyRipperProcessor::toggleSavedMelody()
+{
+    const juce::ScopedLock sl (modelLock);
+    if (clip.numMelody == 0) return;
+    const auto t = melodyText (clip);
+    if (favs.contains (t)) favs.removeString (t); else { favs.add (t); while (favs.size() > 40) favs.remove (0); }
+}
+void MelodyRipperProcessor::loadSavedMelody (int i)
+{
+    if (i < 0 || i >= favs.size()) return;
+    pushUndo();
+    const juce::ScopedLock sl (modelLock);
+    clip.numMelody = 0;
+    for (const auto& row : juce::StringArray::fromTokens (favs[i], ";", ""))
+    {
+        const auto f = juce::StringArray::fromTokens (row, ",", "");
+        if (f.size() >= 4 && clip.numMelody < maxMelody)
+            clip.melody[(size_t) clip.numMelody++] = { juce::jlimit (0, 127, f[0].getIntValue()), juce::jlimit (0.0, maxBeats, f[1].getDoubleValue()), juce::jlimit (0.05, maxBeats, f[2].getDoubleValue()), juce::jlimit (1, 127, f[3].getIntValue()) };
+    }
+    model.keep = true;
+    publish();
+}
+void MelodyRipperProcessor::clearSavedMelodies() { const juce::ScopedLock sl (modelLock); favs.clear(); }
+juce::String MelodyRipperProcessor::savedMelodyName (int i) const
+{
+    const juce::ScopedLock sl (modelLock);
+    if (i < 0 || i >= favs.size()) return {};
+    const int notes = favs[i].retainCharacters (";").length();
+    return "Saved melody " + juce::String (i + 1) + "  (" + juce::String (notes) + " notes)";
+}
+
+void MelodyRipperProcessor::varyMelody()
+{
+    pushUndo();
+    const juce::ScopedLock sl (modelLock);
+    if (clip.numMelody == 0) return;
+    const int sc = theory::rotateMask (scaleMaskNow(), param ("key"));
+    auto inSc = [&] (int p) { return ((sc >> ((p % 12) + 12) % 12) & 1) != 0; };
+    auto walk = [&] (int p, int d) { for (int q = p + d, k = 0; k < 6; q += d, ++k) if (inSc (q)) return q; return p; };
+    auto& rng = juce::Random::getSystemRandom();
+    int changed = 0;
+    for (int i = 1; i < clip.numMelody; ++i)                // the first note stays, so it is still the same tune
+    {
+        auto& n = clip.melody[(size_t) i];
+        if (rng.nextFloat() >= 0.26f || n.pitch < 36) continue;
+        const int d = rng.nextBool() ? 1 : -1;
+        int q = walk (n.pitch, d);
+        if (rng.nextFloat() < 0.25f) q = walk (q, d);
+        if (std::abs (q - n.pitch) <= 5) { n.pitch = q; ++changed; }
+    }
+    if (changed == 0) { clip.melody[(size_t) (clip.numMelody - 1)].pitch = walk (clip.melody[(size_t) (clip.numMelody - 1)].pitch, rng.nextBool() ? 1 : -1); }
+    model.keep = true;
+    publish();
+}
+
 std::vector<ProgChord> MelodyRipperProcessor::alternatives (int i) const
 {
     const juce::ScopedLock sl (modelLock);
@@ -882,6 +979,19 @@ void MelodyRipperProcessor::redo()
     restore (m);
 }
 
+std::vector<Note> MelodyRipperProcessor::melodyWithHarmony (const Clip& c) const
+{
+    std::vector<Note> all (c.melody.begin(), c.melody.begin() + c.numMelody);
+    const int mode = param ("harmony");
+    if (mode > 0)
+    {
+        const auto extra = harmonyFor (c, mode, scaleMaskNow(), param ("key"));
+        all.insert (all.end(), extra.begin(), extra.end());
+        std::stable_sort (all.begin(), all.end(), [] (const Note& x, const Note& y) { return x.start < y.start; });
+    }
+    return all;
+}
+
 void MelodyRipperProcessor::getView (View& v) const
 {
     const juce::ScopedLock sl (modelLock);
@@ -958,7 +1068,8 @@ juce::File MelodyRipperProcessor::writeMidiFile (int which, const juce::File& fo
     };
     int total = 0;
     const bool many = which != Chords && which != Melody && which != Bass;       // one part alone goes on channel 1
-    if (which & Melody) total += track (c.melody.data(), c.numMelody, "Melody", 1, 1);
+    const auto mh = melodyWithHarmony (c);
+    if (which & Melody) total += track (mh.data(), (int) mh.size(), "Melody", 1, 1);
     if (which & Chords) total += track (c.chords.data(), c.numChords, "Chords", many ? 2 : 1, 0);
     if (which & Bass)   total += track (c.bass.data(), c.numBass, "Bass", many ? 3 : 1, 2);
     if (total == 0 || ! folder.createDirectory()) return {};
@@ -1004,7 +1115,8 @@ juce::File MelodyRipperProcessor::writeAudioFile (int which, const juce::File& f
         }
     };
     if (which & Chords) add (c.chords.data(), c.numChords, 1);
-    if (which & Melody) add (c.melody.data(), c.numMelody, 2);
+    const auto mh = melodyWithHarmony (c);
+    if (which & Melody) add (mh.data(), (int) mh.size(), 2);
     if (which & Bass)   add (c.bass.data(), c.numBass, 3);
     if (evs.empty() || ! folder.createDirectory()) return {};
     std::stable_sort (evs.begin(), evs.end(), [] (const Ev& a, const Ev& b) { return a.at != b.at ? a.at < b.at : (a.m.isNoteOff() && ! b.m.isNoteOff()); });
@@ -1064,6 +1176,7 @@ juce::File MelodyRipperProcessor::writeAudioFile (int which, const juce::File& f
 void MelodyRipperProcessor::prepareToPlay (double sr, int block)
 {
     sampleRate = sr;
+    hmBuf.reserve (2 * 512 + 16);
     freePpq = 0.0; expectedPpq = -1.0;
     for (auto& a : active) a.used = false;
     synth.prepare (sr, block);
@@ -1269,7 +1382,12 @@ void MelodyRipperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         const int on = readInt (partsP);
         if (on & Chords) scan (c.chords.data(), c.numChords, 1);
         if (on & Bass)   scan (c.bass.data(), c.numBass, 3);
-        if (on & Melody) scan (c.melody.data(), c.numMelody, 2);
+        if (on & Melody)
+        {
+            const int hm = param ("harmony");
+            if (hm > 0) { hmBuf.assign (c.melody.begin(), c.melody.begin() + c.numMelody); addHarmony (c, hm, scaleMaskNow(), param ("key"), hmBuf); scan (hmBuf.data(), (int) hmBuf.size(), 2); }
+            else scan (c.melody.data(), c.numMelody, 2);
+        }
         finish (ppqEnd - eps);
     }
 
@@ -1310,6 +1428,7 @@ void MelodyRipperProcessor::getStateInformation (juce::MemoryBlock& dest)
     }
     c->setAttribute ("format", 6);
     c->setAttribute ("melody", mel);
+    c->setAttribute ("favs", favs.joinIntoString ("|"));
     c->setAttribute ("slots", sl);
     c->setAttribute ("name", m.model.name);
     c->setAttribute ("note", m.model.note);
@@ -1382,6 +1501,7 @@ void MelodyRipperProcessor::setStateInformation (const void* data, int size)
             if (f.size() > 6) { if (! s.voicing.empty()) hand (f[5], s.chordHand); s.bassByHand = f[6].startsWithChar ('='); if (s.bassByHand) hand (f[6].substring (1), s.bassHand); }
             model.slots.push_back (s);
         }
+        favs = juce::StringArray::fromTokens (c->getStringAttribute ("favs"), "|", ""); favs.removeEmptyStrings();
         clip.numMelody = 0;
         for (const auto& row : juce::StringArray::fromTokens (c->getStringAttribute ("melody"), ";", ""))
         {

@@ -11,8 +11,8 @@ static bool blackKey (int p) { const int c = p % 12; return c == 1 || c == 3 || 
 // ==================================================================== geometry
 std::array<float, 3> Roll::wantShare() const
 {
-    if (customFor == proc.parts()) return custom;                       // the lanes were sized by hand
-    switch (proc.parts())
+    if (customFor == proc.shownParts()) return custom;                       // the lanes were sized by hand
+    switch (proc.shownParts())
     {
         case Parts::Melody:                 return { 1.0f, 0, 0 };            // the melody has the page to itself
         case Parts::Chords | Parts::Melody: return { 0.56f, 0.44f, 0 };
@@ -162,7 +162,7 @@ void Roll::setPlayhead (bool on, double b)
         x1 = juce::jmin (x1, r.getX() - 10); x2 = juce::jmax (x2, r.getRight() + 10);
     };
     const auto m = melodyLane(), c = chordLane(), l = bassLane();
-    const int mix = proc.parts();
+    const int mix = proc.shownParts();
     if (mix & Parts::Chords) for (size_t i = 0; i < chords.size(); ++i) add (chords[i], chordBounds (chords[i], c, 2), 0);
     if (mix & Parts::Bass)   for (const auto& n : low) add (n, bassBounds (n, l), 0);
     if (mix & Parts::Melody) for (const auto& n : notes) add (n, noteBounds (n, m), 0.3);
@@ -239,6 +239,15 @@ void Roll::drawMelody (juce::Graphics& g, const std::vector<Note>& set, float t)
         if (r.getBottom() < l.r.getY() || r.getY() > l.r.getBottom()) continue;
         drawNote (g, n, r, 0, false);
     }
+    if (&set != &oldNotes && proc.param ("harmony") > 0)                  // the second voice, lighter and not to be edited
+        for (const auto& h : harmonyFor (view.clip, proc.param ("harmony"), view.scaleMask, view.key))
+        {
+            if (animA >= 0 && t < 1) continue;
+            const auto r = noteBounds (h, l).reduced (0, 1.5f);
+            if (r.getBottom() < l.r.getY() || r.getY() > l.r.getBottom()) continue;
+            g.setColour (finish().pale.withAlpha (0.30f)); g.fillRoundedRectangle (r, 3.0f);
+            g.setColour (finish().pale.withAlpha (0.55f)); g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+        }
 }
 
 void Roll::drawBlock (juce::Graphics& g, juce::Rectangle<float> r, int pitch, juce::Colour col, bool name)
@@ -519,7 +528,24 @@ juce::String Roll::hint() const
     if (hotLow >= 0) return "Drag to move this note, pull its end to change its length. Right-click to take it out";
     if (! ghost.isEmpty()) return ghost.getY() >= laneTop (2) ? "Click to add a bass note" : "Click to add this note to the chord";
     if (hotNote >= 0) return "Drag to move, pull the end to stretch, right-click to erase";
+    if (hotHeader >= 0) return proc.focusPart.load() != 0 ? "Double-click to bring the other lanes back" : "Double-click to make this lane big and hide the others. They keep playing";
     return {};
+}
+int Roll::headerAt (juce::Point<float> p) const
+{
+    for (int i = 0; i < 3; ++i)
+        if (open (i) && p.y >= laneTop (i) && p.y < laneTop (i) + (float) header && p.x < (float) gutter + 110.0f) return i;
+    return -1;
+}
+void Roll::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    const int i = headerAt (e.position);
+    if (i < 0) return;
+    const int bit = i == 0 ? (int) Parts::Melody : i == 1 ? (int) Parts::Chords : (int) Parts::Bass;
+    proc.focusPart = proc.focusPart.load() == bit ? 0 : bit;        // the same again brings the others back
+    customFor = -1; divider = -1; bedDirty = dirty = true;
+    if (onLayout) onLayout();
+    repaint();
 }
 int Roll::dividerAt (float y) const
 {
@@ -534,6 +560,7 @@ int Roll::dividerAt (float y) const
 
 void Roll::mouseMove (const juce::MouseEvent& e)
 {
+    hotHeader = headerAt (e.position);
     if (dividerAt (e.position.y) >= 0) { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); hotNote = hotChord = hotLow = -1; ghost = {}; repaint(); return; }
     setMouseCursor (selMode ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor);
     if (selMode) { if (! ghost.isEmpty()) { ghost = {}; hotNote = hotChord = hotLow = -1; repaint(); } setMouseCursor (juce::MouseCursor::IBeamCursor); return; }
@@ -695,7 +722,7 @@ void Roll::mouseDown (const juce::MouseEvent& e)
 {
     if (const int d = dividerAt (e.position.y); d >= 0)           // grab the bar between two lanes to make one bigger
     {
-        divider = d; custom = share; customFor = proc.parts(); return;
+        divider = d; custom = share; customFor = proc.shownParts(); return;
     }
     if (selMode || e.mods.isShiftDown())                 // shift-drag picks bars without the Select button
     {

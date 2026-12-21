@@ -471,6 +471,7 @@ static void generateMelodyOnce (const GenSettings& given, Clip& clip)
 
     // how often a flourish turns up: the genre's habit, or the Runs setting. A wild-card spin gets more, a calm mood fewer, and strings and bass hardly any.
     float flairP = 0.0f;
+    const float endP = s.noFlair ? 0.0f : s.endings == 1 ? 0.35f : s.endings == 2 ? 0.75f : 0.0f;       // the chance that the end of a phrase gets a fill of its own
     const bool legacy = s.flair == 0 && style.run && ! s.noFlair;       // R&B, Neo-soul and Gospel have always turned a quick run into the end of a phrase
     if (legacy) flairP = 0.3f;
     else if (s.flair == 0 && s.spicy && ! s.noFlair) flairP = flavor.flair * 0.8f;        // Off keeps the tune plain, except that a wild-card spin may still go off a little
@@ -489,13 +490,14 @@ static void generateMelodyOnce (const GenSettings& given, Clip& clip)
         const auto& o = ons[(size_t) i];
         const double gap = juce::jmax (0.06, (i + 1 < n ? ons[(size_t) (i + 1)].t : clipEnd) - o.t);
         // ---- flair: a quick run or a little turn into this note, the way a pianist or guitarist goes off a little
-        if (flairP > 0.0f && i >= 1 && clip.numMelody > 0 && i - lastFlair >= 3 && o.t >= 1.0)
+        if ((flairP > 0.0f || endP > 0.0f) && i >= 1 && clip.numMelody > 0 && i - lastFlair >= 3 && o.t >= 1.0)
         {
             const double prevT = ons[(size_t) (i - 1)].t, room = o.t - prevT;
             const bool phraseTail = o.tail || ((int) (o.t / 4.0 + 0.01)) % 4 == 3 || i == n - 1;
             const bool strings = s.instrument == 7 || s.instrument == 6;
             const double step = strings ? 0.5 : 0.25;
-            if (room >= 1.0 && (! legacy || phraseTail) && dice (952, i, 0) < flairP * (phraseTail ? 1.7f : 0.8f))
+            const float chance = phraseTail ? juce::jmax (flairP * 1.7f, endP) : flairP * 0.8f;
+            if (room >= 1.0 && (! legacy || phraseTail) && chance > 0.0f && dice (952, i, 0) < chance)
             {
                 const int sc = theory::rotateMask (s.scaleMask, s.key);
                 auto inSc = [&] (int p) { return ((sc >> (p % 12 + 12) % 12) & 1) != 0; };
@@ -947,4 +949,32 @@ void applyMood (GenSettings& s, int mood)
     const float k = 1.5f;                                   // a mood has to be heard, not just measured
     add (s.density, x.dens * k); add (s.leap, x.leap * k); add (s.gate, x.gate * k); add (s.swing, x.swing); add (s.human, x.human); add (s.repeat, x.repeat * k);
     s.lowOct = juce::jlimit (2, 7, s.lowOct + x.octShift);
+}
+
+void addHarmony (const Clip& c, int mode, int scaleMask, int key, std::vector<Note>& out)
+{
+    if (mode <= 0 || c.numMelody <= 0) return;
+    const int sc = theory::rotateMask (scaleMask, key);
+    auto inSc = [&] (int p) { return ((sc >> ((p % 12) + 12) % 12) & 1) != 0; };
+    auto steps = [&] (int p, int count)               // walk through the scale, a note at a time
+    {
+        const int d = count > 0 ? 1 : -1;
+        for (int k = 0, left = std::abs (count); left > 0 && k < 40; ++k) { p += d; if (inSc (p)) --left; }
+        return p;
+    };
+    for (int i = 0; i < c.numMelody; ++i)
+    {
+        Note n = c.melody[(size_t) i];
+        const int p = mode == 3 ? n.pitch + 12 : mode == 2 ? steps (n.pitch, -5) : steps (n.pitch, 2);
+        if (p < 24 || p > 104 || ! (mode == 3 || inSc (n.pitch) || true)) continue;
+        n.pitch = p; n.velocity = std::max (20, n.velocity - 18);
+        out.push_back (n);
+    }
+}
+
+std::vector<Note> harmonyFor (const Clip& c, int mode, int scaleMask, int key)
+{
+    std::vector<Note> out;
+    addHarmony (c, mode, scaleMask, key, out);
+    return out;
 }

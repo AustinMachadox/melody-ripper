@@ -56,6 +56,10 @@ public:
 
     // ---- everything below is for the message thread ----
     void getView (View&) const;
+    std::atomic<int> focusPart { 0 };                             // a view choice, not a saved one: show only this part's lane, the others keep playing
+    int shownParts() const { const int f = focusPart.load(); return f != 0 && (parts() & f) != 0 ? f : parts(); }
+    std::vector<Note> hmBuf;                                       // the melody with its second voice, for the audio thread
+    std::vector<Note> melodyWithHarmony (const Clip&) const;       // the melody and, if it is on, its second voice
     int  getVersion() const { return version.load(); }
     void regenerateIfNeeded();
 
@@ -90,6 +94,15 @@ public:
     void removeSlot (int slot);
     void toggleLock (int slot);
     void setKeepMelody (bool);
+    void respinPartBars (int part, int firstBar, int lastBar);       // chords or bass: new notes for just these bars
+    bool melodyIsSaved() const;                      // is the melody you are hearing in the saved list
+    void toggleSavedMelody();
+    void loadSavedMelody (int i);
+    void clearSavedMelodies();
+    int numSavedMelodies() const { return favs.size(); }
+    juce::String savedMelodyName (int i) const;
+    juce::StringArray favs;
+    void varyMelody();                              // change a few notes of the melody and keep the tune
     void respinBars (int firstBar, int lastBar);   // new notes for just these bars of the melody; the rest stays
     void setMelody (const std::vector<Note>&);      // hand edit: turns Keep on
     std::vector<theory::ProgChord> alternatives (int slot) const;   // [0] is the chord itself
