@@ -54,7 +54,7 @@ private:
         // the drawer
         Field source, length, voicing, tChordSnd, tInstr, tMood, tFlair, tHarmony, tEndings, tGenreSounds, tMelSound, tBassSound, tBassFeel, colour, colourLevel, genreColour, rollColour;
         Segment speed, tabs; Rotary viewMode; Mixer hear; Fader fader;
-        Dome expandMel, expandChord, expandBass, heart, vary, muteMel, muteChord, muteBass, spinBars, resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
+        Dome barMinus, barPlus, expandMel, expandChord, expandBass, heart, vary, muteMel, muteChord, muteBass, spinBars, resetKnobs, resetPart, spinMel, spinChord, spinBass, spin, play, undo, redo, help, tweakBtn, done, plus, minus, newChords, newMelody, clear, zoomOut, zoomIn, zoomFit, copyBars, pasteBars;
         Lamp keep, bass, selectBars;
         std::map<juce::String, std::unique_ptr<Knob>> mk, tk;      // knobs on the front, and knobs in the drawer, by parameter
         struct Box { int part; juce::Rectangle<int> r; };

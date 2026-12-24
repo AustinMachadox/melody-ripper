@@ -82,6 +82,9 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     lane (newChords, "New", "New chords. Locked ones stay"); newChords.onClick = [this] { ed.spinChords = true; proc.newChords(); };
     lane (minus, "-", "Remove the last chord"); minus.onClick = [this] { proc.removeSlot ((int) ed.view.slots.size() - 1); };
     lane (plus, "+", "Add a chord that fits"); plus.onClick = [this] { proc.addSlot(); };
+    lane (barMinus, "-", "Take the last chord off, so the loop gets shorter"); barMinus.onClick = [this] { proc.removeSlot ((int) ed.view.slots.size() - 1); };
+    lane (barPlus, "+", "Add a chord on the end, so the loop gets longer"); barPlus.onClick = [this] { proc.addSlot(); };
+    for (auto* d : { &barMinus, &barPlus }) { d->quiet = true; d->fontSize = 26; d->margin = 2; d->radius = 5; }      // the same quiet, see-through look as the other lane buttons
     rhythm.caption = "Chord rhythm"; rhythm.size = 16;
     rhythm.value = [this] { return proc.apvts.getParameter (proc.hears (Parts::Chords) ? "chordstyle" : "bassfeel")->getCurrentValueAsText() + (tiles.isVisible() ? "   (close)" : "   (change)"); };
     rhythm.help = "How the chords are played: held, strummed, picked and so on. Click to open the choices";
@@ -275,7 +278,7 @@ MelodyRipperEditor::Stage::Stage (MelodyRipperEditor& e)
     done.label = "Done"; done.radius = 6; done.fontSize = 20; done.colour = [] { return finish().accent; }; done.onClick = [this] { ed.showTweak (false); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &genre, &key, &scale, &heart, &undo, &redo, &help, &tweakBtn, &reels, &roll, &speed, &rich, &chordSnd, &play, &hear, &spin, &ticket, &audio,
-                                                             &newMelody, &clear, &keep, &spinBars, &muteMel, &muteChord, &muteBass, &volMel, &volChord, &volBass, &zoomOut, &zoomIn, &zoomFit, &copyBars, &pasteBars, &selectBars, &rhythm, &spinMel, &spinChord, &spinBass, &tiles, &viewMode, &melSound, &newChords, &song, &minus, &plus,
+                                                             &newMelody, &clear, &keep, &spinBars, &muteMel, &muteChord, &muteBass, &volMel, &volChord, &volBass, &zoomOut, &zoomIn, &zoomFit, &copyBars, &pasteBars, &selectBars, &rhythm, &spinMel, &spinChord, &spinBass, &tiles, &viewMode, &melSound, &newChords, &song, &minus, &plus, &barMinus, &barPlus,
                                                              &bassSound, &bassFeel, &mSource, &mLength, &mVoicing, &melInstr, &mood, &cMood, &cRate, &bassOct, &melRange, &melNotes, &flair, &harmony, &endings, &vary, &expandMel, &expandChord, &expandBass }) addAndMakeVisible (*c);
     for (auto* c : std::initializer_list<juce::Component*> { &tabs, &source, &length, &voicing, &tChordSnd, &tInstr, &tMood, &tFlair, &tHarmony, &tEndings, &tGenreSounds, &tMelSound, &tBassSound, &tBassFeel, &colour, &colourLevel, &genreColour, &rollColour, &resetKnobs, &resetPart, &bass, &done }) tweak.addAndMakeVisible (*c);
     tiles.setVisible (false);
@@ -342,6 +345,7 @@ void MelodyRipperEditor::Stage::resized()
     genre.setBounds (262, 12, 214, 54); key.setBounds (480, 14, 106, 50); scale.setBounds (586, 14, 264, 50);
     heart.setBounds (852, 12, 54, 54); undo.setBounds (900, 12, 54, 54); redo.setBounds (940, 12, 54, 54); help.setBounds (980, 12, 54, 54); tweakBtn.setBounds (1040, 10, 144, 58);
     reels.setBounds (rollX + Roll::gutter, 78, rollW - Roll::gutter, 52);
+    barMinus.setBounds (27, 77, 22, 19); barPlus.setBounds (51, 77, 22, 19);      // beside the bar count
     play.setBounds (20, 644, 92, 92); hear.setBounds (122, 652, 424, 68);
     spin.setBounds (770, 644, 104, 92); viewMode.setBounds (876, 650, 94, 84); audio.setBounds (974, 650, 62, 82); ticket.setBounds (1040, 650, 136, 82);
     tweak.setBounds (24, 136, 1152, 604);
@@ -590,6 +594,7 @@ void MelodyRipperEditor::Stage::placeLanes()
     for (auto* k : std::initializer_list<juce::Component*> { &clear, &keep }) k->setVisible (m);
     newMelody.setVisible (false); newChords.setVisible (false);
     for (auto* k : std::initializer_list<juce::Component*> { &minus, &plus }) k->setVisible (! page && (c || b) && chordsOn);
+    for (auto* k : std::initializer_list<juce::Component*> { &barMinus, &barPlus }) k->setVisible (! page);
     const bool ess = proc.param ("uimode") == 0;
     for (auto* d : { &spinMel, &spinChord, &spinBass }) { d->diceOnly = true; d->fun = true; d->radius = 6; d->margin = 3; }
     {                                     // each lane carries its own sound, volume and dice in its header, in both views
@@ -666,10 +671,10 @@ void MelodyRipperEditor::Stage::paint (juce::Graphics& g)
     }
     if (g.getClipBounds().intersects (juce::Rectangle<int> (28, 76, 50, 56)))             // how many bars the loop has, in the quiet corner beside the chords
     {
-        g.setColour (finish().pale.withAlpha (0.78f)); g.setFont (bold (21));
-        g.drawText (juce::String (juce::roundToInt (ed.view.clip.beats / 4.0)), juce::Rectangle<float> (30, 88, 46, 24), J::centred);
+        g.setColour (finish().pale.withAlpha (0.78f)); g.setFont (bold (20));
+        g.drawText (juce::String (juce::roundToInt (ed.view.clip.beats / 4.0)), juce::Rectangle<float> (30, 98, 46, 20), J::centred);
         g.setColour (finish().pale.withAlpha (0.5f)); g.setFont (text (10.5f));
-        g.drawText (juce::roundToInt (ed.view.clip.beats / 4.0) == 1 ? "BAR" : "BARS", juce::Rectangle<float> (30, 109, 46, 14), J::centred);
+        g.drawText (juce::roundToInt (ed.view.clip.beats / 4.0) == 1 ? "BAR" : "BARS", juce::Rectangle<float> (30, 116, 46, 13), J::centred);
     }
     if (g.getClipBounds().getY() < 70)
     {

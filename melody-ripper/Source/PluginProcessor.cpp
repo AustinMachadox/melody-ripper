@@ -1573,5 +1573,6 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     auto* p = new MelodyRipperProcessor();      // a brand new plugin opens on Plugg. A saved project loads its own state over this straight after
     p->setGenre (10);
+    p->setParam ("gc10", 2.0f);              // a brand-new plugin opens in purple rather than the warm orange the music colour gives
     return p;
 }

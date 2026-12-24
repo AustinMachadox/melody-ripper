@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.5
+- A brand-new plugin opens in purple instead of orange.
+- Crisper look: tighter button shadows, a fine edge on buttons, a bright lip on dropdowns.
+- New - and + buttons beside the bar count add or remove a chord on the end of the loop.
+
 ## 1.6.4
 - When a chords spin makes the loop longer or shorter, the melody follows: old bars keep their notes, new bars get a fresh melody, and extra bars are trimmed. Works with the padlock on too.
 

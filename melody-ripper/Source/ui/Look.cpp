@@ -381,7 +381,7 @@ void dome (Graphics& g, Rectangle<float> r, float radius, Colour col, float pres
             const float a = step (0.7f, -0.7f, d);
             // cast shadow and the dark seat the button sits in
             const float sh = sdBox (px, py - 5.0f * (1.0f - down), hw, hh, radius);
-            float shadow = 0.55f * std::pow (juce::jlimit (0.0f, 1.0f, 1.0f - sh / 9.0f), 2.0f) + (d < 2.2f ? 0.35f : 0.0f);
+            float shadow = 0.42f * std::pow (juce::jlimit (0.0f, 1.0f, 1.0f - sh / 6.5f), 2.0f) + (d < 1.6f ? 0.35f : 0.0f);      // a tighter shadow reads sharper
             if (a <= 0.0f) return pack (black, juce::jmin (0.75f, shadow));
 
             const float gx = sdBox (px + 0.5f, py, hw, hh, radius) - sdBox (px - 0.5f, py, hw, hh, radius);
@@ -398,6 +398,7 @@ void dome (Graphics& g, Rectangle<float> r, float radius, Colour col, float pres
             v = add (v, 0.20f * step (-0.34f, -0.62f, ny) * (1.0f - down));          // light caught on the shoulder
             v = add (v, 0.06f * step (0.50f, 0.66f, ny));                            // bounce from below
             v = mul (v, 1.0f - 0.16f * down);
+            v = mul (v, 1.0f - 0.22f * step (-1.1f, -0.3f, d));                      // a fine dark edge, so the shape is crisp
             if (glow > 0) v = mix (v, add (mul (base, 1.15f), 0.16f), glow * 0.7f * (1.0f - 0.35f * std::hypot (px / hw, py / hh)));
             if (a >= 1.0f) return pack (v, 1.0f);
             const float sa = juce::jmin (0.75f, shadow) * (1 - a);
@@ -511,11 +512,12 @@ void slotField (Graphics& g, Rectangle<float> r, float radius, bool hot)
             if (d > 0.5f)
             {
                 const float k = juce::jlimit (0.0f, 1.0f, 1.0f - (d - 0.5f) / 2.5f);
-                return py > 0 ? pack (add (black, 1.0f), 0.30f * k * juce::jmin (1.0f, std::abs (py) / hh)) : pack (black, 0.35f * k);
+                return py > 0 ? pack (add (black, 1.0f), 0.24f * k * juce::jmin (1.0f, std::abs (py) / hh)) : pack (black, 0.28f * k);
             }
             const float v = (y - 4) / (float) h;
             V col = mul (deep, (hot ? 1.25f : 0.72f) + 0.55f * v);
             col = mul (col, 0.60f + 0.40f * step (0.0f, 7.0f, -d + 5.0f * step (-0.6f, 0.8f, py / hh)));
+            col = add (col, 0.09f * step (-1.3f, -0.4f, d) * step (0.1f, 0.6f, py / hh));            // a thin bright lip along the bottom edge
             return pack (col, 0.94f);
         });
     });
