@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.4
+- When a chords spin makes the loop longer or shorter, the melody follows: old bars keep their notes, new bars get a fresh melody, and extra bars are trimmed. Works with the padlock on too.
+
 ## 1.6.3
 - Keep padlock only locks when you click it. Edits, Vary and loaded saved melodies still protect the tune, without lighting the padlock.
 - Country reworked: hook-based, fewer notes, more repeated notes and syncopated pickups instead of a stepwise walk.

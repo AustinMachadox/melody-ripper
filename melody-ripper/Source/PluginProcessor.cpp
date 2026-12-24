@@ -380,6 +380,7 @@ void MelodyRipperProcessor::fitSlots()
 
 void MelodyRipperProcessor::rebuild (bool melodyToo)
 {
+    const double beatsBefore = clip.beats;      // how long the loop was, so a kept melody can follow a change of length
     fitSlots();
     const auto s = settings();
     double total = 0;
@@ -423,6 +424,30 @@ void MelodyRipperProcessor::rebuild (bool melodyToo)
     voiceChords (s, clip);
     applyHands (s);
     if (melodyToo && ! model.keep) generateMelody (s, clip);
+    else if (clip.numMelody > 0 && beatsBefore > 0.5 && std::abs (clip.beats - beatsBefore) > 1e-6)
+    {
+        // The chords changed length but the melody stays: bars that are gone lose their notes, and bars that are new get a fresh tune
+        if (clip.beats < beatsBefore)
+        {
+            int n = 0;
+            for (int i = 0; i < clip.numMelody; ++i)
+                if (clip.melody[(size_t) i].start < clip.beats - 1e-6)
+                {
+                    auto note = clip.melody[(size_t) i];
+                    note.length = juce::jmin (note.length, clip.beats - note.start);
+                    clip.melody[(size_t) n++] = note;
+                }
+            clip.numMelody = n;
+        }
+        else
+        {
+            auto fresh = std::make_unique<Clip> (clip);
+            generateMelody (s, *fresh);
+            for (int i = 0; i < fresh->numMelody && clip.numMelody < (int) clip.melody.size(); ++i)
+                if (fresh->melody[(size_t) i].start >= beatsBefore - 1e-6) clip.melody[(size_t) clip.numMelody++] = fresh->melody[(size_t) i];
+            std::stable_sort (clip.melody.begin(), clip.melody.begin() + clip.numMelody, [] (const Note& x, const Note& y) { return x.start < y.start; });
+        }
+    }
     publish();
 }
 
@@ -1538,6 +1563,7 @@ void MelodyRipperProcessor::setStateInformation (const void* data, int size)
         editorWidth = c->getIntAttribute ("width", 0);
     }
     if (model.slots.empty()) pickProgression();
+    clip.beats = 0.0;                                   // a loaded project keeps its melody exactly as saved
     rebuild (! haveMelody);
     syncSigs();
 }
